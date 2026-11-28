@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/qthelp_url.h"
 #include "base/openssl_help.h"
 #include "base/unixtime.h"
+#include "zsg_naive/zsg_warp.h"
 
 #include "base/platform/base_platform_info.h"
 
@@ -269,7 +270,9 @@ void SessionTransport::armWaitForConnectedTimer() {
 			accumulate_max(wait, kDirectStepMinConnectedTimeout);
 		}
 	}
-	if (_owner->_sessionState.options && (_owner->_sessionState.options->proxy.type != ProxyData::Type::None)) {
+	if (_owner->_sessionState.options
+		&& ((_owner->_sessionState.options->proxy.type != ProxyData::Type::None)
+			|| Zsg::Warp::EntryProxy().has_value())) {
 		auto minWait = crl::time(0);
 		for (const auto &connection : _state.testConnections) {
 			// A paced attempt has not spent any of its budget yet, so the
@@ -353,8 +356,10 @@ void SessionTransport::connectToServer(bool afterConfig) {
 	_owner->_sessionState.options = std::make_unique<SessionOptions>(_owner->_sessionState.data->options());
 	_owner->setConnectionNotice(MTP::ConnectionNotice::None);
 
+	// A WARP entry hop that is up is a route of its own: plain TCP goes through it (its ToNetworkProxy), without any proxy.
 	if (_owner->_sessionState.options->proxy.type == ProxyData::Type::None
-		&& _owner->_sessionState.options->stealth.transport != ProxyTransport::Wss) {
+		&& _owner->_sessionState.options->stealth.transport != ProxyTransport::Wss
+		&& !Zsg::Warp::EntryProxy().has_value()) {
 		DEBUG_LOG(("MTP Info: proxy required, "
 			"waiting for a proxy before connecting."));
 		_owner->setState(-kWaitForProxyTimeout);
