@@ -393,12 +393,14 @@ void Poll() {
 	// While the tunnel is not up, put its counters in the log every ~10 s
 	// (handshakes sent, what came back), so a failed start can be told apart.
 	if (state != Naive::WarpUp && api->warpStats && (++data.polls % 20) == 0) {
-		char stats[256] = {};
+		char stats[768] = {};
 		api->warpStats(data.handle, stats, sizeof(stats));
 		LOG(("WARP: state %1, %2").arg(state).arg(QString::fromLatin1(stats)));
 	}
 	if (state == Naive::WarpUp) {
 		data.registrations = 0;
+		// A tunnel that was up and then dropped is not an account without an answer: count the 60 s from now.
+		data.startedAt = QDateTime::currentMSecsSinceEpoch();
 		if (!data.masque.valid() && !data.enrolling && g_port.load() != 0) {
 			// The tunnel is up: the API is reachable through it. Once at once, then every 5 minutes.
 			const auto now = QDateTime::currentMSecsSinceEpoch();
@@ -432,7 +434,7 @@ void Poll() {
 		return;
 	}
 	if (api->warpStats) {
-		char stats[256] = {};
+		char stats[768] = {};
 		api->warpStats(data.handle, stats, sizeof(stats));
 		LOG(("WARP: state change to %1, %2").arg(state).arg(QString::fromLatin1(stats)));
 	}
