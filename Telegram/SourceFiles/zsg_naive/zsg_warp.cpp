@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "zsg_naive/zsg_warp.h"
 
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "logs.h"
 #include "settings.h"
 #include "zsg_naive/zsg_naive_api.h"
