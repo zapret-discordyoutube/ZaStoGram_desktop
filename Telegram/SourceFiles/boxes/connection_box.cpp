@@ -1595,12 +1595,29 @@ void ProxiesBox::setupContent() {
 				Zsg::Warp::SetEnabled(on);
 				warpStatus->setText(Zsg::Warp::StatusText());
 			});
+		const auto warpScan = right->add(
+			object_ptr<Ui::FlatLabel>(
+				right,
+				Zsg::Warp::ScanText(),
+				st::boxDividerLabel),
+			st::proxySettingsRightAboutPadding);
+		const auto warpScanButton = right->add(
+			object_ptr<Ui::LinkButton>(right, u"Scan WARP endpoints"_q),
+			st::proxySettingsRightAboutPadding);
+		warpScanButton->setClickedCallback([=] {
+			if (!Zsg::Warp::ScanNow()) {
+				warpScan->setText(u"Turn WARP on first (or the tunnel is already up)."_q);
+			} else {
+				warpScan->setText(Zsg::Warp::ScanText());
+			}
+		});
 		{
 			// The status follows the tunnel: a timer owned by the label.
 			const auto timer = new QTimer(warpStatus);
 			timer->setInterval(1000);
 			QObject::connect(timer, &QTimer::timeout, warpStatus, [=] {
 				warpStatus->setText(Zsg::Warp::StatusText());
+				warpScan->setText(Zsg::Warp::ScanText());
 			});
 			timer->start();
 		}

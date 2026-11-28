@@ -210,6 +210,9 @@ struct Loaded {
 	api.warpStart2 = reinterpret_cast<decltype(api.warpStart2)>(library.resolve("zsg_warp_start2"));
 	api.warpMasqueKeypair = reinterpret_cast<decltype(api.warpMasqueKeypair)>(library.resolve("zsg_warp_masque_keypair"));
 	api.warpTransport = reinterpret_cast<decltype(api.warpTransport)>(library.resolve("zsg_warp_transport"));
+	api.warpScanNow = reinterpret_cast<decltype(api.warpScanNow)>(library.resolve("zsg_warp_scan_now"));
+	api.warpScanStatus = reinterpret_cast<decltype(api.warpScanStatus)>(library.resolve("zsg_warp_scan_status"));
+	api.warpEndpoint = reinterpret_cast<decltype(api.warpEndpoint)>(library.resolve("zsg_warp_endpoint"));
 	if (!missing.isEmpty()) {
 		result.error = u"zsgnaive library lacks: "_q + missing;
 		return result;

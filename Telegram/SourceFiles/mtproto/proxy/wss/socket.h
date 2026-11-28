@@ -204,6 +204,7 @@ private:
 	bool _addressMoved = false;
 	QString _currentHost;
 	bool _tcpConnected = false;
+	QString _lastError; // the last failure of this socket (code and text), for the wss_session line
 	qint64 _bytesReceived = 0;
 	qint64 _bytesSent = 0;
 	bool _tunnelProven = false;

@@ -86,6 +86,7 @@ struct State {
 	Account account;
 	MasqueAccount masque;
 	bool preferMasque = false;  // the last tunnel that worked was MASQUE: try it first
+	QStringList lastEdges;      // the last WireGuard edges that carried traffic ("ip:port"): the scanner probes them first
 	bool enrolling = false;
 	qint64 lastEnrollTry = 0;
 	bool enrollViaTunnelTried = false;
@@ -130,6 +131,7 @@ void Save() {
 	auto root = QJsonObject();
 	root.insert(u"enabled"_q, data.enabled);
 	root.insert(u"prefer_masque"_q, data.preferMasque);
+	root.insert(u"last_edges"_q, QJsonArray::fromStringList(data.lastEdges));
 	root.insert(u"account"_q, account);
 	root.insert(u"masque"_q, masque);
 	auto file = QSaveFile(FilePath());
@@ -160,6 +162,43 @@ void Load() {
 	data.masque.serverKeyPem = masque.value(u"server_key_pem"_q).toString();
 	data.masque.address = masque.value(u"address"_q).toString();
 	data.preferMasque = root.value(u"prefer_masque"_q).toBool();
+	data.lastEdges.clear();
+	for (const auto &edge : root.value(u"last_edges"_q).toArray()) {
+		data.lastEdges.push_back(edge.toString());
+	}
+}
+
+[[nodiscard]] QString ScanStatusLine() {
+	const auto &data = Data();
+	const auto api = Naive::LoadApi();
+	if (!data.handle || !api || !api->warpScanStatus) {
+		return QString();
+	}
+	char text[512] = {};
+	api->warpScanStatus(data.handle, text, sizeof(text));
+	return QString::fromLatin1(text);
+}
+
+// The WireGuard edge that carried traffic is kept (the last three), so that the next start on any network probes it first.
+void RememberEdge() {
+	auto &data = Data();
+	const auto api = Naive::LoadApi();
+	if (!data.handle || !api || !api->warpEndpoint) {
+		return;
+	}
+	char text[64] = {};
+	api->warpEndpoint(data.handle, text, sizeof(text));
+	const auto edge = QString::fromLatin1(text);
+	if (edge.isEmpty() || edge.startsWith(u"0."_q) || (!data.lastEdges.isEmpty() && data.lastEdges.front() == edge)) {
+		return;
+	}
+	data.lastEdges.removeAll(edge);
+	data.lastEdges.prepend(edge);
+	while (data.lastEdges.size() > 3) {
+		data.lastEdges.removeLast();
+	}
+	Save();
+	WLOG(("WARP: edge remembered: %1").arg(data.lastEdges.join(u","_q)));
 }
 
 void StopEngine() {
@@ -425,6 +464,18 @@ void Poll() {
 		api->warpStats(data.handle, stats, sizeof(stats));
 		WLOG(("WARP: state %1, %2").arg(state).arg(QString::fromLatin1(stats)));
 	}
+	if (state != Naive::WarpUp && (data.polls % 10) == 0) {
+		const auto scan = ScanStatusLine();
+		if (!scan.isEmpty() && !scan.startsWith(u"state=idle"_q)) {
+			WLOG(("WARP: scan %1").arg(scan));
+		}
+	}
+	const auto scanning = (state != Naive::WarpUp)
+		&& ScanStatusLine().contains(u"state=running"_q);
+	if (scanning) {
+		// The scanner is still looking for an edge that answers: a new account would not help, keep counting from now.
+		data.startedAt = QDateTime::currentMSecsSinceEpoch();
+	}
 	if (state == Naive::WarpUp) {
 		data.registrations = 0;
 		// A tunnel that was up and then dropped is not an account without an answer: count the 60 s from now.
@@ -443,6 +494,9 @@ void Poll() {
 			if (masque != data.preferMasque) {
 				data.preferMasque = masque;
 				Save();
+			}
+			if (!masque) {
+				RememberEdge();
 			}
 		}
 	} else if (state != Naive::WarpUp
@@ -504,6 +558,12 @@ void StartEngine() {
 	config.endpoint_host = host.constData();
 	config.endpoint_port = uint16_t(data.account.endpointPort);
 	config.junk_count = 3;
+	// The endpoint scanner: after 3 s without an answer, with the edges that worked before probed first.
+	const auto scanFirst = data.lastEdges.join(u","_q).toUtf8();
+	config.scan = 1;
+	config.scan_delay_ms = 3000;
+	config.scan_first = scanFirst.isEmpty() ? nullptr : scanFirst.constData();
+	config.scan_exclude = nullptr;
 	auto port = uint16_t(0);
 	char error[256] = {};
 	const auto masqueKey = data.masque.privateKey.toUtf8();
@@ -591,6 +651,42 @@ QString StatusText() {
 			? u"Connecting (WireGuard, then MASQUE over TCP 443)…"_q
 			: u"Connecting…"_q;
 	}
+}
+
+bool ScanNow() {
+	const auto &data = Data();
+	const auto api = Naive::LoadApi();
+	if (!data.enabled || !data.handle || !api || !api->warpScanNow) {
+		return false;
+	}
+	const auto started = api->warpScanNow(data.handle) != 0;
+	WLOG(("WARP: scan requested: %1").arg(started ? u"yes"_q : u"no"_q));
+	return started;
+}
+
+QString ScanText() {
+	if (!Data().enabled) {
+		return u"Turn WARP on to scan."_q;
+	}
+	const auto line = ScanStatusLine();
+	auto number = [&](const QString &key) {
+		const auto at = line.indexOf(key + u"="_q);
+		return (at < 0) ? 0 : line.mid(at + key.size() + 1).toInt();
+	};
+	if (line.isEmpty() || line.startsWith(u"state=idle"_q)) {
+		return u"Scanner idle: it starts by itself when WireGuard gets no answer."_q;
+	}
+	const auto tried = number(u"tried"_q);
+	const auto at = line.indexOf(u"tried="_q);
+	const auto slash = (at < 0) ? -1 : line.indexOf(u'/', at);
+	const auto total = (slash < 0) ? 0 : line.mid(slash + 1).toInt();
+	const auto verified = number(u"verified"_q);
+	if (line.contains(u"state=running"_q)) {
+		return u"Scanning… %1 of %2 checked, %3 working."_q.arg(tried).arg(total).arg(verified);
+	}
+	return verified
+		? u"Scan done: %1 working endpoint(s) found."_q.arg(verified)
+		: u"Scan done: no working endpoint found."_q;
 }
 
 std::optional<QNetworkProxy> EntryProxy() {

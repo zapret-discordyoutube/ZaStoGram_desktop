@@ -1526,7 +1526,7 @@ WssSocket::~WssSocket() {
 			? u"WSSFront"_q
 			: u"WSS"_q,
 		.socketId = _debugId,
-		.message = u"wss_session host=%1 tcp=%2 upgraded=%3 tx=%4 rx=%5 ready_ms=%6 first_data_ms=%7 life_ms=%8 upgrade_retries=%9"_q
+		.message = u"wss_session host=%1 tcp=%2 upgraded=%3 tx=%4 rx=%5 ready_ms=%6 first_data_ms=%7 life_ms=%8 upgrade_retries=%9 phase=%10 error=[%11]"_q
 			.arg(_currentHost)
 			.arg(_tcpConnected ? 1 : 0)
 			.arg(_upgraded ? 1 : 0)
@@ -1535,7 +1535,9 @@ WssSocket::~WssSocket() {
 			.arg(since(_upgradedAt))
 			.arg(since(_firstDataAt))
 			.arg(crl::now() - _openedAt)
-			.arg(_upgradeRetries),
+			.arg(_upgradeRetries)
+			.arg(int(_phase))
+			.arg(_lastError),
 		.route = _route.domain,
 	});
 }
@@ -1738,6 +1740,8 @@ QString WssSocket::transportName() const {
 }
 
 void WssSocket::handleError(int errorCode, const QString &text) {
+	// Kept for the wss_session line: without it a log of failed sockets says only "tcp=1 upgraded=0" and not why.
+	_lastError = QString::number(errorCode) + u" "_q + (text.isEmpty() ? _socket.errorString() : text);
 	// On a connect/handshake failure, retry once via the other relay host
 	// (hardcoded IP <-> domain) before giving up, so a blocked or stale
 	// relay IP does not kill web-relay connectivity. The failure is recorded

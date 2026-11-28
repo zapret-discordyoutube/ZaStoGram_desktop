@@ -70,6 +70,11 @@ struct WarpConfigC {
 	const char *endpoint_host;
 	uint16_t endpoint_port;
 	int junk_count;
+	// The endpoint scanner (a library older than it ignores these fields).
+	int scan;
+	int scan_delay_ms;
+	const char *scan_first;
+	const char *scan_exclude;
 };
 struct WarpMasqueConfigC {
 	const char *private_key;
@@ -150,6 +155,10 @@ struct Api {
 	WarpHandle *(*warpStart2)(const WarpConfigC *, const WarpMasqueConfigC *, uint16_t *, char *, size_t);
 	int (*warpMasqueKeypair)(char *, char *, size_t);
 	int (*warpTransport)(const WarpHandle *);
+	// The endpoint scanner: absent in a library older than it.
+	int (*warpScanNow)(WarpHandle *);
+	size_t (*warpScanStatus)(WarpHandle *, char *, size_t);
+	size_t (*warpEndpoint)(WarpHandle *, char *, size_t);
 
 	const char *(*profileVersion)();
 };

@@ -33,6 +33,13 @@ void SetEnabled(bool enabled);
 // WireGuard or MASQUE / no answer. Main thread.
 [[nodiscard]] QString StatusText();
 
+// The endpoint scanner (like awg-manager's): while WireGuard gets no answer the engine probes many Cloudflare edges and
+// UDP ports side by side and moves to the first one that carries a packet back. It starts by itself after 3 s of silence;
+// this starts it now. False when the tunnel is not running through WireGuard or is already up.
+bool ScanNow();
+// One line about the scanner for the settings box: idle / scanning N of M, found K / nothing found.
+[[nodiscard]] QString ScanText();
+
 // The SOCKS5 proxy of the running tunnel, or nothing (setting off, tunnel not
 // up yet, library without WARP). Any thread.
 [[nodiscard]] std::optional<QNetworkProxy> EntryProxy();
