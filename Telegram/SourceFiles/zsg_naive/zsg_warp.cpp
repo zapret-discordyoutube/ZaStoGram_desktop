@@ -30,6 +30,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Zsg::Warp {
 namespace {
 
+// Every WARP line also goes to its own file next to log.txt (warp_log.txt in the working folder), so that it can be sent alone.
+void FileLine(const QString &text) {
+	static const auto path = cWorkingDir() + u"warp_log.txt"_q;
+	static auto started = false;
+	auto file = QFile(path);
+	// A new run starts a new file; a run that gets over 2 MB starts over too.
+	const auto mode = (!started || file.size() > 2 * 1024 * 1024)
+		? (QIODevice::WriteOnly | QIODevice::Truncate)
+		: (QIODevice::WriteOnly | QIODevice::Append);
+	started = true;
+	if (file.open(mode)) {
+		file.write((QDateTime::currentDateTime().toString(u"yyyy.MM.dd hh:mm:ss"_q) + u" "_q + text + u"\n"_q).toUtf8());
+	}
+}
+
+#define WLOG(msg) do { LOG(msg); FileLine(QString::fromUtf8 msg); } while (false)
+
 constexpr auto kRegisterUrl = "https://api.cloudflareclient.com/v0a2158/reg";
 constexpr auto kMasqueApiUrl = "https://api.cloudflareclient.com/v0a4471/reg";
 
@@ -180,7 +197,7 @@ void EnrollMasque() {
 	char wgPub[64] = {};
 	if (!api->warpMasqueKeypair(masquePriv, masquePub, sizeof(masquePriv))
 		|| !api->warpKeypair(wgPriv, wgPub, sizeof(wgPriv))) {
-		LOG(("WARP: could not generate the MASQUE key."));
+		WLOG(("WARP: could not generate the MASQUE key."));
 		return;
 	}
 	data.enrolling = true;
@@ -233,7 +250,7 @@ void EnrollMasque() {
 		const auto token = device.value(u"token"_q).toString();
 		if (!ok || id.isEmpty() || token.isEmpty()) {
 			data.enrolling = false;
-			LOG(("WARP: MASQUE device registration failed (%1).").arg(first->errorString()));
+			WLOG(("WARP: MASQUE device registration failed (%1).").arg(first->errorString()));
 			return;
 		}
 		auto patch = QJsonObject();
@@ -258,7 +275,7 @@ void EnrollMasque() {
 			const auto bytes = second->readAll();
 			second->deleteLater();
 			if (!ok) {
-				LOG(("WARP: MASQUE enrollment failed (%1).").arg(second->errorString()));
+				WLOG(("WARP: MASQUE enrollment failed (%1).").arg(second->errorString()));
 				return;
 			}
 			const auto config = QJsonDocument::fromJson(bytes).object()
@@ -270,14 +287,14 @@ void EnrollMasque() {
 			const auto address = config.value(u"interface"_q).toObject()
 				.value(u"addresses"_q).toObject().value(u"v4"_q).toString();
 			if (key.isEmpty() || address.isEmpty()) {
-				LOG(("WARP: MASQUE enrollment answer is incomplete."));
+				WLOG(("WARP: MASQUE enrollment answer is incomplete."));
 				return;
 			}
 			data.masque.privateKey = privateKey;
 			data.masque.serverKeyPem = key;
 			data.masque.address = address;
 			Save();
-			LOG(("WARP: MASQUE account enrolled."));
+			WLOG(("WARP: MASQUE account enrolled."));
 			// A tunnel that is still not up (WireGuard silent) restarts with the new fallback.
 			if (data.enabled && data.handle && data.lastState != Naive::WarpUp) {
 				StopEngine();
@@ -296,13 +313,13 @@ void Register() {
 	}
 	const auto api = Naive::LoadApi();
 	if (!api || !api->warpKeypair) {
-		LOG(("WARP: the zsgnaive library has no WARP support."));
+		WLOG(("WARP: the zsgnaive library has no WARP support."));
 		return;
 	}
 	char priv[64] = {};
 	char pub[64] = {};
 	if (!api->warpKeypair(priv, pub, sizeof(priv))) {
-		LOG(("WARP: could not generate a key pair."));
+		WLOG(("WARP: could not generate a key pair."));
 		return;
 	}
 	data.registering = true;
@@ -335,17 +352,17 @@ void Register() {
 		data.registering = false;
 		const auto ok = (reply->error() == QNetworkReply::NoError);
 		const auto bytes = reply->readAll();
-		LOG(("WARP: registration %1 (%2 bytes).").arg(ok ? u"answered"_q : reply->errorString()).arg(bytes.size()));
+		WLOG(("WARP: registration %1 (%2 bytes).").arg(ok ? u"answered"_q : reply->errorString()).arg(bytes.size()));
 		reply->deleteLater();
 		if (!ok) {
 			return;
 		}
 		const auto root = QJsonDocument::fromJson(bytes).object();
-		LOG(("WARP: registration warp_enabled=%1.").arg(root.value(u"warp_enabled"_q).toVariant().toString()));
+		WLOG(("WARP: registration warp_enabled=%1.").arg(root.value(u"warp_enabled"_q).toVariant().toString()));
 		const auto config = root.value(u"config"_q).toObject();
 		const auto peers = config.value(u"peers"_q).toArray();
 		if (peers.isEmpty()) {
-			LOG(("WARP: registration answer has no peers."));
+			WLOG(("WARP: registration answer has no peers."));
 			return;
 		}
 		const auto peer = peers[0].toObject();
@@ -370,12 +387,12 @@ void Register() {
 			.value(u"addresses"_q).toObject().value(u"v4"_q).toString();
 		account.reserved = config.value(u"client_id"_q).toString();
 		if (!account.valid()) {
-			LOG(("WARP: registration answer is incomplete."));
+			WLOG(("WARP: registration answer is incomplete."));
 			return;
 		}
 		data.account = account;
 		Save();
-		LOG(("WARP: account registered (endpoint %1:%2).").arg(host).arg(port));
+		WLOG(("WARP: account registered (endpoint %1:%2).").arg(host).arg(port));
 		EnrollMasque();
 		if (data.enabled) {
 			StartEngine();
@@ -390,12 +407,22 @@ void Poll() {
 		return;
 	}
 	const auto state = api->warpState(data.handle);
-	// While the tunnel is not up, put its counters in the log every ~10 s
-	// (handshakes sent, what came back), so a failed start can be told apart.
-	if (state != Naive::WarpUp && api->warpStats && (++data.polls % 20) == 0) {
+	++data.polls;
+	if (api->warpStats && (data.polls % 10) == 0) {
+		const auto &proxy = Core::App().settings().proxy();
+		const auto mode = proxy.isEnabled()
+			? QString::number(int(proxy.selected().type))
+			: u"off"_q;
 		char stats[768] = {};
 		api->warpStats(data.handle, stats, sizeof(stats));
-		LOG(("WARP: state %1, %2").arg(state).arg(QString::fromLatin1(stats)));
+		FileLine(u"WARP: stats (state %1, SOCKS port %2, proxy type %3): %4"_q.arg(state).arg(data.port).arg(mode).arg(QString::fromLatin1(stats)));
+	}
+	// While the tunnel is not up, put its counters in the log every ~10 s
+	// (handshakes sent, what came back), so a failed start can be told apart.
+	if (state != Naive::WarpUp && api->warpStats && (data.polls % 20) == 0) {
+		char stats[768] = {};
+		api->warpStats(data.handle, stats, sizeof(stats));
+		WLOG(("WARP: state %1, %2").arg(state).arg(QString::fromLatin1(stats)));
 	}
 	if (state == Naive::WarpUp) {
 		data.registrations = 0;
@@ -423,7 +450,7 @@ void Poll() {
 		&& data.registrations < 4) {
 		// A fresh account sometimes never gets an answer from the WARP edge
 		// (seen: ~1 in 5); a new one usually does. Accounts are throwaway.
-		LOG(("WARP: no answer from any edge in 60 s, registering new accounts."));
+		WLOG(("WARP: no answer from any edge in 60 s, registering new accounts."));
 		StopEngine();
 		data.account = Account();
 		data.masque = MasqueAccount();
@@ -436,10 +463,10 @@ void Poll() {
 	if (api->warpStats) {
 		char stats[768] = {};
 		api->warpStats(data.handle, stats, sizeof(stats));
-		LOG(("WARP: state change to %1, %2").arg(state).arg(QString::fromLatin1(stats)));
+		WLOG(("WARP: state change to %1, %2").arg(state).arg(QString::fromLatin1(stats)));
 	}
 	data.lastState = state;
-	LOG(("WARP: tunnel state %1.").arg(state));
+	WLOG(("WARP: tunnel state %1.").arg(state));
 	// Connections made before the tunnel was up went out directly: restart
 	// them so that they use the entry hop (or leave it when it died).
 	g_port = (state == Naive::WarpUp) ? int(data.port) : 0;
@@ -453,7 +480,7 @@ void StartEngine() {
 	}
 	const auto api = Naive::LoadApi();
 	if (!api || !api->warpStart) {
-		LOG(("WARP: the zsgnaive library has no WARP support."));
+		WLOG(("WARP: the zsgnaive library has no WARP support."));
 		return;
 	}
 	if (!data.masque.valid()) {
@@ -498,10 +525,10 @@ void StartEngine() {
 		data.handle = api->warpStart(&config, &port, error, sizeof(error));
 	}
 	if (!data.handle) {
-		LOG(("WARP: start failed: %1").arg(QString::fromLatin1(error)));
+		WLOG(("WARP: start failed: %1").arg(QString::fromLatin1(error)));
 		return;
 	}
-	LOG(("WARP: tunnel starting, local SOCKS5 port %1.").arg(port));
+	WLOG(("WARP: tunnel starting, local SOCKS5 port %1.").arg(port));
 	if (!data.timer) {
 		data.timer = std::make_unique<QTimer>();
 		data.timer->setInterval(500);
