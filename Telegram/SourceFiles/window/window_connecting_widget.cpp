@@ -911,7 +911,7 @@ void ConnectionState::Widget::offerConnectionCheck() {
 	}
 	lastOffer = now;
 	Ui::show(Ui::MakeConfirmBox({
-		.text = u"The connection is failing. Run the connection check? It connects to your proxies and the WSS route with the client's own code and saves one log you can send for analysis. Host names are masked and secrets are never recorded."_q,
+		.text = u"The connection is failing. Run the connection check? It connects to the proxy in use (or the WSS route) with the client's own code and saves one log you can send for analysis. Host names are masked and secrets are never recorded."_q,
 		.confirmed = [](Fn<void()> close) {
 			Zsg::PathTest::Start({}, nullptr, [](QString path) {
 				Ui::show(Ui::MakeConfirmBox({

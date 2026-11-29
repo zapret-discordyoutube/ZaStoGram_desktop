@@ -1632,17 +1632,17 @@ void ProxiesBox::setupContent() {
 			const auto pathTest = right->add(
 				object_ptr<Ui::FlatLabel>(
 					right,
-					u"Connects to every proxy and to the WSS route 12 times with the client's own code and saves one log to hand to an AI. Host names are masked unless you choose real names; secrets are never recorded."_q,
+					u"Connects to the proxy in use (or, with no proxy, to the WSS route) 12 times with the client's own code and saves one log to hand to an AI. Host names are masked unless you choose real names; secrets are never recorded."_q,
 					st::boxDividerLabel),
 				st::proxySettingsRightAboutPadding);
-			const auto start = [=](bool realNames) {
+			const auto start = [=](bool realNames, bool allServers) {
 				if (Zsg::PathTest::Running()) {
 					pathTest->setText(u"The check is already running."_q);
 					return;
 				}
 				pathTest->setText(u"Checking... 0%"_q);
 				Zsg::PathTest::Start(
-					{ .realNames = realNames },
+					{ .realNames = realNames, .allServers = allServers },
 					crl::guard(pathTest, [=](int percent) {
 						pathTest->setText(
 							u"Checking... "_q + QString::number(percent) + u"%"_q);
@@ -1656,11 +1656,17 @@ void ProxiesBox::setupContent() {
 			const auto startButton = right->add(
 				object_ptr<Ui::LinkButton>(right, u"Check connection"_q),
 				st::proxySettingsRightAboutPadding);
-			startButton->setClickedCallback([=] { start(false); });
+			startButton->setClickedCallback([=] { start(false, false); });
 			const auto namesButton = right->add(
 				object_ptr<Ui::LinkButton>(right, u"Check connection, real host names in the log"_q),
 				st::proxySettingsRightAboutPadding);
-			namesButton->setClickedCallback([=] { start(true); });
+			namesButton->setClickedCallback([=] { start(true, false); });
+			// Every server of the list, one at a time with a random 10-20 s pause, so the provider never sees
+			// the whole list at once.
+			const auto allButton = right->add(
+				object_ptr<Ui::LinkButton>(right, u"Check all proxies (one at a time, takes minutes)"_q),
+				st::proxySettingsRightAboutPadding);
+			allButton->setClickedCallback([=] { start(false, true); });
 			const auto cancelButton = right->add(
 				object_ptr<Ui::LinkButton>(right, u"Stop the check"_q),
 				st::proxySettingsRightAboutPadding);

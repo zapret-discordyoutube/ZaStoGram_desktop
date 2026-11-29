@@ -38,7 +38,8 @@ def test_the_module_never_touches_credentials():
     runner = read(MODULE / "pathtest_runner.cpp")
     probe = read(MODULE / "pathtest_probe.cpp")
     core = read(MODULE / "pathtest_core.cpp")
-    # The proxy user name and password are never read; only the cover domain of a FakeTLS secret is taken.
+    # The proxy user name and password are never read; only the cover domain of a FakeTLS secret is taken. (The
+    # developer hook only WRITES throw-away entries into the in-memory list; it is named `entry`, not `proxy`.)
     assert "proxy.password" not in runner
     assert "proxy.user" not in runner
     assert ".password" not in core and ".password" not in probe
@@ -63,6 +64,32 @@ def test_the_probe_does_not_disturb_the_client():
     runner = read(MODULE / "pathtest_runner.cpp")
     for forbidden in ("WssTrackNetwork", "NoteDirect", "SuppressRoute", "RecordFailure"):
         assert forbidden not in probe and forbidden not in runner
+
+
+def test_the_probe_does_not_show_the_whole_server_list_to_the_provider():
+    # Owner rule 2026-11-29 (the stealth gate of the KVN module): ONE selected server by default; every server only
+    # on an explicit tick, one host at a time with a random 10-20 s pause; nothing resolves or connects to a later
+    # server before its turn.
+    runner = read(MODULE / "pathtest_runner.cpp")
+    assert "bool allServers = false;" in read(MODULE / "pathtest_runner.h")
+    assert "proxy().selected()" in runner
+    assert "Core::App().settings().proxy().isEnabled()" in runner
+    assert "10000 + int(QRandomGenerator::global()->bounded(10001))" in runner
+    assert "RunWindow(*state, window)" in runner
+    # DNS and TCP happen inside the window of the host, never in a loop over all targets before the probes.
+    window = runner[runner.index("void RunWindow("):runner.index("void Run(\n")]
+    assert "Resolve(state, *target);" in window and "PlainTcp(state, *target);" in window
+    run = runner[runner.index("void Run(\n"):runner.index("} // namespace\n\nbool Running()")]
+    assert "Resolve(" not in run and "PlainTcp(" not in run
+    box = read(SOURCE_DIR / "boxes" / "connection_box.cpp")
+    assert ".allServers = allServers" in box
+    assert "start(false, false)" in box and "start(false, true)" in box
+
+
+def test_the_developer_hook_is_inert_without_its_environment_variable():
+    runner = read(MODULE / "pathtest_runner.cpp")
+    assert 'qEnvironmentVariable("ZSG_PATHTEST_SELFTEST")' in runner
+    assert "StartSelfTestFromEnvironment();" in read(SOURCE_DIR / "core" / "application.cpp")
 
 
 def test_the_module_is_built_and_wired_into_the_ui():

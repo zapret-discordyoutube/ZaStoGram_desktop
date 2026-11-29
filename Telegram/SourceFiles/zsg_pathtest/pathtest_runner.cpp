@@ -6,6 +6,7 @@ ZaStoGram "Check connection" module: see pathtest_runner.h.
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/version.h"
+#include "logs.h"
 #include "mtproto/proxy/mtproxy/client_hello_builder.h"
 #include "mtproto/proxy/mtproxy/client_hello_profile.h"
 #include "mtproto/proxy/wss/socket.h"
@@ -24,6 +25,7 @@ ZaStoGram "Check connection" module: see pathtest_runner.h.
 #include <QtCore/QSysInfo>
 #include <QtCore/QThread>
 #include <QtCore/QTimeZone>
+#include <QtCore/QTimer>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QHostInfo>
 #include <QtNetwork/QNetworkInformation>
@@ -32,6 +34,7 @@ ZaStoGram "Check connection" module: see pathtest_runner.h.
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 namespace Zsg::PathTest {
@@ -247,11 +250,23 @@ void PlatformTlsAttempts(State &state, const Target &target) {
 
 // Main thread: reads the proxy list and the WSS route. Only the host, port, type and the cover domain of a FakeTLS
 // secret are taken; user names, passwords and secret keys are never copied.
-[[nodiscard]] std::vector<Target> BuildTargets(std::vector<std::string> *withheld) {
+[[nodiscard]] std::vector<Target> BuildTargets(bool allServers, std::vector<std::string> *withheld) {
 	auto targets = std::vector<Target>();
 	auto seen = std::vector<QString>();
 	auto index = 0;
-	for (const auto &proxy : Core::App().settings().proxy().list()) {
+	// Stealth rule (owner, 2026-11-29): by default ONE server, the one in use; the whole list only on a tick.
+	auto proxies = std::vector<MTP::ProxyData>();
+	if (allServers) {
+		for (const auto &proxy : Core::App().settings().proxy().list()) {
+			proxies.push_back(proxy);
+		}
+	} else if (Core::App().settings().proxy().isEnabled()) {
+		const auto selected = Core::App().settings().proxy().selected();
+		if (!selected.host.isEmpty()) {
+			proxies.push_back(selected);
+		}
+	}
+	for (const auto &proxy : proxies) {
 		if (int(targets.size()) >= kMaxProxies) {
 			break;
 		}
@@ -306,7 +321,11 @@ void PlatformTlsAttempts(State &state, const Target &target) {
 		}
 		targets.push_back(std::move(target));
 	}
-	if (const auto route = MTP::details::WssOfficialRoute(kOfficialDc); route && !route->direct) {
+	// The WSS route is what the client uses when no proxy is in use; with a proxy selected it is not on the path.
+	if (const auto route = (allServers || proxies.empty())
+			? MTP::details::WssOfficialRoute(kOfficialDc)
+			: std::nullopt;
+		route && !route->direct) {
 		auto target = Target();
 		target.host = route->relayHost;
 		target.port = route->relayPort;
@@ -351,7 +370,8 @@ void PlatformTlsAttempts(State &state, const Target &target) {
 
 [[nodiscard]] std::vector<EnvironmentEntry> Environment(
 		const QDateTime &started,
-		const std::vector<std::string> &withheld) {
+		const std::vector<std::string> &withheld,
+		bool allServers) {
 	auto env = std::vector<EnvironmentEntry>();
 	const auto add = [&](const char *key, const QString &value) {
 		env.push_back({ key, value.toStdString() });
@@ -384,6 +404,8 @@ void PlatformTlsAttempts(State &state, const Target &target) {
 	add("network_metered", metered);
 	add("proxy_entries", QString::number(Core::App().settings().proxy().list().size()));
 	add("proxy_in_use", Core::App().settings().proxy().isEnabled() ? QStringLiteral("true") : QStringLiteral("false"));
+	add("probe_scope", allServers ? QStringLiteral("all_servers") : QStringLiteral("selected_only"));
+	add("probe_gate", QStringLiteral("one_host_at_a_time_pause_10_20s_controls_ride_with_first"));
 	add("attempts_per_probe", QString::number(kAttempts));
 	add("interval_ms", QString::number(kIntervalMs));
 	add("tls_timeout_ms", QString::number(kTlsTimeoutMs));
@@ -407,12 +429,60 @@ void WriteFile(const QString &path, const std::string &content) {
 	}
 }
 
+// One window = one server (plus, in the first window, the controls): resolve, plain TCP, then the probes.
+void RunWindow(State &state, const std::vector<Target*> &window) {
+	for (const auto target : window) {
+		if (state.cancelled) {
+			break;
+		}
+		Resolve(state, *target);
+		PlainTcp(state, *target);
+	}
+
+	// One worker per (host, profile) plus one platform-TLS worker per TLS host, staggered so that a host with
+	// several profiles is not hit by all of them in the same instant.
+	auto workers = std::vector<std::thread>();
+	auto stagger = 0;
+	for (const auto targetPtr : window) {
+		const auto &target = *targetPtr;
+		if (!target.dnsOk) {
+			for (const auto &profile : target.profiles) {
+				Add(state, MakeAttempt(Elapsed(state), target.reportHost.id, target.role, target.kind,
+					profile.name, kStepRealClient, 1, 1, kConnectFailed, -1, -1, "", "no_address"));
+				Step(state, kAttempts);
+			}
+			if (HasTls(target)) {
+				Step(state, kAttempts);
+			}
+			continue;
+		}
+		for (const auto &profile : target.profiles) {
+			const auto delay = 200 * stagger++;
+			workers.emplace_back([&state, delay, &target, &profile] {
+				QThread::msleep(delay);
+				RealClientAttempts(state, target, profile);
+			});
+		}
+		if (HasTls(target)) {
+			const auto delay = 200 * stagger++;
+			workers.emplace_back([&state, delay, &target] {
+				QThread::msleep(delay);
+				PlatformTlsAttempts(state, target);
+			});
+		}
+	}
+	for (auto &worker : workers) {
+		worker.join();
+	}
+}
+
 void Run(
 		std::shared_ptr<State> state,
 		std::vector<Target> targets,
 		std::vector<std::string> withheld,
 		QDateTime started,
 		bool realNames,
+		bool allServers,
 		std::function<void(QString)> done) {
 	auto hosts = std::vector<Host>();
 	for (auto &target : targets) {
@@ -431,7 +501,7 @@ void Run(
 		fileName.toStdString(),
 		started.toOffsetFromUtc(started.offsetFromUtc()).toString(Qt::ISODate).toStdString(),
 		realNames,
-		Environment(started, withheld),
+		Environment(started, withheld, allServers),
 		hosts);
 	auto total = 0;
 	for (const auto &target : targets) {
@@ -440,47 +510,36 @@ void Run(
 	state->total = std::max(1, total);
 	state->clock.start();
 
+	// Stealth rule (owner, 2026-11-29): one server at a time, a random 10-20 s pause between two servers, and the
+	// controls (not the user's servers) ride along with the first one. Nothing resolves or connects to a later
+	// server before its turn.
+	auto windows = std::vector<std::vector<Target*>>();
 	for (auto &target : targets) {
+		if (target.role != kRoleControl) {
+			windows.push_back({ &target });
+		}
+	}
+	if (windows.empty()) {
+		windows.emplace_back();
+	}
+	for (auto &target : targets) {
+		if (target.role == kRoleControl) {
+			windows.front().push_back(&target);
+		}
+	}
+	auto firstWindow = true;
+	for (const auto &window : windows) {
+		if (!firstWindow) {
+			const auto pauseMs = 10000 + int(QRandomGenerator::global()->bounded(10001));
+			for (auto waited = 0; waited < pauseMs && !state->cancelled; waited += 100) {
+				QThread::msleep(100);
+			}
+		}
+		firstWindow = false;
 		if (state->cancelled) {
 			break;
 		}
-		Resolve(*state, target);
-		PlainTcp(*state, target);
-	}
-
-	// One worker per (host, profile) plus one platform-TLS worker per TLS host, staggered so that a host with
-	// several profiles is not hit by all of them in the same instant.
-	auto workers = std::vector<std::thread>();
-	auto stagger = 0;
-	for (const auto &target : targets) {
-		if (!target.dnsOk) {
-			for (const auto &profile : target.profiles) {
-				Add(*state, MakeAttempt(Elapsed(*state), target.reportHost.id, target.role, target.kind,
-					profile.name, kStepRealClient, 1, 1, kConnectFailed, -1, -1, "", "no_address"));
-				Step(*state, kAttempts);
-			}
-			if (HasTls(target)) {
-				Step(*state, kAttempts);
-			}
-			continue;
-		}
-		for (const auto &profile : target.profiles) {
-			const auto delay = 200 * stagger++;
-			workers.emplace_back([=, &target, &profile] {
-				QThread::msleep(delay);
-				RealClientAttempts(*state, target, profile);
-			});
-		}
-		if (HasTls(target)) {
-			const auto delay = 200 * stagger++;
-			workers.emplace_back([=, &target] {
-				QThread::msleep(delay);
-				PlatformTlsAttempts(*state, target);
-			});
-		}
-	}
-	for (auto &worker : workers) {
-		worker.join();
+		RunWindow(*state, window);
 	}
 	state->report->setFinishedNote(state->cancelled ? "cancelled" : "complete");
 	const auto folder = LogsFolder();
@@ -518,13 +577,13 @@ bool Start(
 		return false;
 	}
 	auto withheld = std::vector<std::string>();
-	auto targets = BuildTargets(&withheld);
+	auto targets = BuildTargets(options.allServers, &withheld);
 	g_state = std::make_shared<State>();
 	g_state->progress = std::move(progress);
 	const auto state = g_state;
 	const auto started = QDateTime::currentDateTime();
 	std::thread([=, targets = std::move(targets), withheld = std::move(withheld)]() mutable {
-		Run(state, std::move(targets), std::move(withheld), started, options.realNames, done);
+		Run(state, std::move(targets), std::move(withheld), started, options.realNames, options.allServers, done);
 	}).detach();
 	return true;
 }
@@ -533,6 +592,61 @@ void Cancel() {
 	if (const auto state = g_state) {
 		state->cancelled = true;
 	}
+}
+
+void StartSelfTestFromEnvironment() {
+	const auto value = qEnvironmentVariable("ZSG_PATHTEST_SELFTEST");
+	if (value.isEmpty()) {
+		return;
+	}
+	const auto parts = value.split(';', Qt::SkipEmptyParts);
+	if (parts.isEmpty()) {
+		return;
+	}
+	auto options = RunOptions();
+	options.allServers = parts[0].startsWith(QStringLiteral("all"));
+	options.realNames = parts[0].contains(QStringLiteral("+names"));
+	auto list = std::vector<MTP::ProxyData>();
+	for (auto i = 1; i < parts.size(); ++i) {
+		const auto fields = parts[i].split('@');
+		const auto address = (fields.size() > 1) ? fields[1].split(':') : QStringList();
+		if (address.size() != 2) {
+			continue;
+		}
+		auto entry = MTP::ProxyData();
+		entry.host = address[0];
+		entry.port = address[1].toUInt();
+		const auto kind = fields[0];
+		if (kind == QStringLiteral("naive")) {
+			entry.type = MTP::ProxyData::Type::Naive;
+		} else if (kind == QStringLiteral("faketls") || kind == QStringLiteral("mtproto")) {
+			entry.type = MTP::ProxyData::Type::Mtproto;
+			auto key = QByteArray();
+			for (auto b = 0; b != 16; ++b) {
+				key.push_back(char(QRandomGenerator::global()->generate() & 0xff));
+			}
+			auto secret = key.toHex();
+			if (kind == QStringLiteral("faketls") && fields.size() > 2) {
+				secret = QByteArray("ee") + secret + fields[2].toUtf8().toHex();
+			}
+			entry.password = QString::fromLatin1(secret);
+		} else {
+			continue;
+		}
+		list.push_back(std::move(entry));
+	}
+	if (!list.empty()) {
+		auto &proxies = Core::App().settings().proxy();
+		proxies.setList(list);
+		proxies.setSelected(list.front());
+		proxies.setSettings(MTP::ProxyData::Settings::Enabled);
+	}
+	QTimer::singleShot(4000, [=] {
+		Start(options, nullptr, [](QString path) {
+			LOG(("PathTest self-test: %1").arg(path.isEmpty() ? QStringLiteral("failed") : QStringLiteral("done")));
+			QTimer::singleShot(1000, [] { Core::Quit(); });
+		});
+	});
 }
 
 } // namespace Zsg::PathTest

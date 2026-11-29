@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_checker.h"
 #include "core/zsg_mirrors.h"
 #include "zsg_naive/zsg_warp.h"
+#include "zsg_pathtest/pathtest_runner.h"
 #include "core/shortcuts.h"
 #include "core/sandbox.h"
 #include "core/local_url_handlers.h"
@@ -339,6 +340,7 @@ void Application::run() {
 	}
 	refreshGlobalProxy(); // Depends on app settings being read.
 	Zsg::Warp::Init();
+	Zsg::PathTest::StartSelfTestFromEnvironment(); // Developer hook, inert without its environment variable.
 	MTP::WebProxy::StartSelfTest();
 
 	if (const auto old = Local::oldSettingsVersion(); old < AppVersion) {

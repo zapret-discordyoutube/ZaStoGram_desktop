@@ -4,8 +4,19 @@ Fork-only module; the Android twin is `jni/tgnet/pathtest` (same log, same ids).
 log file to hand to an AI that tells the network, the node and the client apart.
 
 ## Use
-Proxy box (Settings → Advanced → Connection type) → section **Check connection**: *Check connection*, or *real host
-names in the log*. A failing connection (the retry link appears) offers the same once in 30 minutes. About 2–3 minutes.
+Proxy box (Settings → Advanced → Connection type) → section **Check connection**: *Check connection* (the ONE proxy in
+use, or the WSS route when no proxy is in use), *real host names in the log*, or *Check all proxies*. A failing
+connection (the retry link appears) offers the default check once in 30 minutes. About 1 minute for one server.
+
+**Stealth gate** (owner rule 2026-11-29, the same as in the KVN module): a probe must not show the whole server list to
+the provider. So by default only the selected server is touched; every server only on the explicit *Check all proxies*
+tick, one host at a time with a random 10–20 s pause between two hosts, and Stop cancels it. DNS and TCP of a host
+happen only in its own turn. The two control hosts (not the user's servers) ride along with the first host.
+
+**Developer hook (headless run):** with the environment variable `ZSG_PATHTEST_SELFTEST=<scope>;<entry>;...` the client
+replaces the proxy list in memory with throw-away entries, runs the check without any window and quits (scope `selected`
+or `all`, optional `+names`; entry `naive@host:port`, `faketls@host:port@cover.domain`, `mtproto@host:port`; the keys are
+random). Without the variable the hook does nothing.
 The log is `tdata/pathtest/path-test-YYYYMMDD-HHMMSS.txt` plus a `.jsonl` twin (*Open the logs folder*). The desktop client
 has no diagnostic export archive, so the folder is the export.
 
