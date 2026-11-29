@@ -17,13 +17,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "mtproto/instance/mtp_instance.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/effects/radial_animation.h"
+#include "zsg_pathtest/pathtest_runner.h"
 #include "ui/widgets/buttons.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
 
 #include "styles/style_window.h"
 
+#include <QtCore/QUrl>
+#include <QtGui/QDesktopServices>
 #include <QtGui/QWindow>
 
 namespace Window {
@@ -196,6 +200,7 @@ private:
 	using Layout = ConnectionState::Layout;
 
 	void updateRetryGeometry();
+	void offerConnectionCheck();
 	QRect innerRect() const;
 	QRect contentRect() const;
 	QRect textRect() const;
@@ -888,9 +893,46 @@ void ConnectionState::Widget::refreshRetryLink(bool hasRetry) {
 			}
 		});
 		updateRetryGeometry();
+		offerConnectionCheck();
 	} else if (!hasRetry) {
 		_retry = nullptr;
 	}
+}
+
+// ZaStoGram: a failing connection offers the "Check connection" diagnostic (zsg_pathtest), at most once in 30
+// minutes and never while a check is running.
+void ConnectionState::Widget::offerConnectionCheck() {
+	static auto lastOffer = crl::time(0);
+	constexpr auto kCooldown = 30 * 60 * 1000;
+	const auto now = crl::now();
+	if (Zsg::PathTest::Running()
+		|| (lastOffer && (now - lastOffer) < kCooldown)) {
+		return;
+	}
+	lastOffer = now;
+	Ui::show(Ui::MakeConfirmBox({
+		.text = u"The connection is failing. Run the connection check? It connects to your proxies and the WSS route with the client's own code and saves one log you can send for analysis. Host names are masked and secrets are never recorded."_q,
+		.confirmed = [](Fn<void()> close) {
+			Zsg::PathTest::Start({}, nullptr, [](QString path) {
+				Ui::show(Ui::MakeConfirmBox({
+					.text = path.isEmpty()
+						? u"The check failed."_q
+						: u"Done. The log is saved in the pathtest folder."_q,
+					.confirmed = [](Fn<void()> close) {
+						QDesktopServices::openUrl(QUrl::fromLocalFile(
+							Zsg::PathTest::LogsFolder()));
+						close();
+					},
+					.confirmText = u"Open the logs folder"_q,
+					.title = u"Check connection"_q,
+				}));
+			});
+			close();
+		},
+		.confirmText = u"Check connection"_q,
+		.cancelText = u"Later"_q,
+		.title = u"Connection problem"_q,
+	}));
 }
 
 } // namespace Window

@@ -1802,6 +1802,38 @@ void WssSocket::onTcpConnected() {
 	startClient();
 }
 
+// One place builds the library config of a route: this socket and the
+// "Check connection" probe (zsg_pathtest) both come through here.
+WssClientConfig::WssClientConfig(const WssRoute &route) {
+	_domain = route.domain.toUtf8();
+	_path = route.path.toUtf8();
+	const auto &trust = Zsg::Naive::SystemTrust();
+	const auto &identity = Zsg::Naive::BrowserIdentity();
+	_config = Zsg::Naive::WsConfig();
+	_config.host = _domain.constData();
+	_config.port = uint16_t(route.relayPort);
+	// A Cloudflare front: the TLS server name is the zone ("pclead.co.uk"),
+	// and the kwsN.<zone> name that picks the DC travels only in the
+	// encrypted Host header. Every front used to put "kwsN." into the
+	// clear-text SNI, one pattern a network could match to cut them all.
+	if (IsCdn(route) && !route.plain) {
+		const auto dot = route.domain.indexOf('.');
+		if (dot > 0 && dot + 1 < route.domain.size()) {
+			_sni = route.domain.mid(dot + 1).toUtf8();
+			_config.sni = _sni.constData();
+		}
+	}
+	_config.plain = route.plain ? 1 : 0;
+	_config.path = _path.constData();
+	_config.origin = "https://web.telegram.org";
+	_config.user_agent = identity.userAgent;
+	_config.subprotocol = "binary";
+	_config.extra_roots_pem = trust.pem.constData();
+	_config.extra_roots_der = trust.certs.data();
+	_config.extra_roots_der_count = trust.certs.size();
+	_config.offer_deflate = 1;
+}
+
 // The TLS handshake, the HTTP upgrade and the WebSocket framing are the
 // zsgnaive library's: the same Chrome 158 handshake and the header order of a
 // Chrome WebSocket request. This class only moves bytes.
@@ -1814,35 +1846,9 @@ void WssSocket::startClient() {
 			u"WSS "_q + loadError);
 		return;
 	}
-	_clientDomain = _route.domain.toUtf8();
-	_clientPath = _route.path.toUtf8();
-	const auto &trust = Zsg::Naive::SystemTrust();
-	const auto &identity = Zsg::Naive::BrowserIdentity();
-	auto config = Zsg::Naive::WsConfig();
-	config.host = _clientDomain.constData();
-	config.port = uint16_t(_route.relayPort);
-	// A Cloudflare front: the TLS server name is the zone ("pclead.co.uk"),
-	// and the kwsN.<zone> name that picks the DC travels only in the
-	// encrypted Host header. Every front used to put "kwsN." into the
-	// clear-text SNI, one pattern a network could match to cut them all.
-	if (IsCdn(_route) && !_route.plain) {
-		const auto dot = _route.domain.indexOf('.');
-		if (dot > 0 && dot + 1 < _route.domain.size()) {
-			_clientSni = _route.domain.mid(dot + 1).toUtf8();
-			config.sni = _clientSni.constData();
-		}
-	}
-	config.plain = _route.plain ? 1 : 0;
-	config.path = _clientPath.constData();
-	config.origin = "https://web.telegram.org";
-	config.user_agent = identity.userAgent;
-	config.subprotocol = "binary";
-	config.extra_roots_pem = trust.pem.constData();
-	config.extra_roots_der = trust.certs.data();
-	config.extra_roots_der_count = trust.certs.size();
-	config.offer_deflate = 1;
+	_clientConfig = std::make_unique<WssClientConfig>(_route);
 	char error[256] = {};
-	_client = _api->wsNew(&config, error, sizeof(error));
+	_client = _api->wsNew(&_clientConfig->config(), error, sizeof(error));
 	if (!_client) {
 		handleError(
 			QAbstractSocket::SslInternalError,

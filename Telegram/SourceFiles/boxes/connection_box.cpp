@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtCore/QTimer>
 #include "zsg_naive/zsg_warp.h"
+#include "zsg_pathtest/pathtest_runner.h"
 
 #include "base/qt/qt_key_modifiers.h"
 #include "base/call_delayed.h"
@@ -78,6 +79,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 
+#include <QtCore/QDir>
+#include <QtCore/QUrl>
+#include <QtGui/QDesktopServices>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 #include <QtCore/QStringList>
@@ -1620,6 +1624,54 @@ void ProxiesBox::setupContent() {
 				warpScan->setText(Zsg::Warp::ScanText());
 			});
 			timer->start();
+		}
+		addStealthHeader(u"Check connection"_q);
+		{
+			// The "Check connection" diagnostic (zsg_pathtest): the client's own code against every proxy and the
+			// WSS route, 12 times each, one log to hand to an AI.
+			const auto pathTest = right->add(
+				object_ptr<Ui::FlatLabel>(
+					right,
+					u"Connects to every proxy and to the WSS route 12 times with the client's own code and saves one log to hand to an AI. Host names are masked unless you choose real names; secrets are never recorded."_q,
+					st::boxDividerLabel),
+				st::proxySettingsRightAboutPadding);
+			const auto start = [=](bool realNames) {
+				if (Zsg::PathTest::Running()) {
+					pathTest->setText(u"The check is already running."_q);
+					return;
+				}
+				pathTest->setText(u"Checking... 0%"_q);
+				Zsg::PathTest::Start(
+					{ .realNames = realNames },
+					crl::guard(pathTest, [=](int percent) {
+						pathTest->setText(
+							u"Checking... "_q + QString::number(percent) + u"%"_q);
+					}),
+					crl::guard(pathTest, [=](QString path) {
+						pathTest->setText(path.isEmpty()
+							? u"The check failed."_q
+							: u"Done. Log: "_q + QDir::toNativeSeparators(path));
+					}));
+			};
+			const auto startButton = right->add(
+				object_ptr<Ui::LinkButton>(right, u"Check connection"_q),
+				st::proxySettingsRightAboutPadding);
+			startButton->setClickedCallback([=] { start(false); });
+			const auto namesButton = right->add(
+				object_ptr<Ui::LinkButton>(right, u"Check connection, real host names in the log"_q),
+				st::proxySettingsRightAboutPadding);
+			namesButton->setClickedCallback([=] { start(true); });
+			const auto cancelButton = right->add(
+				object_ptr<Ui::LinkButton>(right, u"Stop the check"_q),
+				st::proxySettingsRightAboutPadding);
+			cancelButton->setClickedCallback([] { Zsg::PathTest::Cancel(); });
+			const auto folderButton = right->add(
+				object_ptr<Ui::LinkButton>(right, u"Open the logs folder"_q),
+				st::proxySettingsRightAboutPadding);
+			folderButton->setClickedCallback([] {
+				QDesktopServices::openUrl(
+					QUrl::fromLocalFile(Zsg::PathTest::LogsFolder()));
+			});
 		}
 		addStealthHeader(u"Transport compatibility"_q);
 		_routeViaWss = addStealthToggle(

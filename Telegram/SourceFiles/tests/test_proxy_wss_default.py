@@ -48,7 +48,9 @@ def test_wss_keeps_tls_peer_verification_enabled():
     # for insecure_skip_verify, which this transport never does.
     assert "VerifyNone" not in source
     assert "insecure_skip_verify" not in source
-    assert "config.host = _clientDomain.constData();" in source
+    # One place builds the library config (WssClientConfig); the "Check connection" probe uses it too.
+    assert "_config.host = _domain.constData();" in source
+    assert "std::make_unique<WssClientConfig>(_route)" in source
     assert "config.extra_roots_der = trust.certs.data();" in source
     assert "connectToRelayHost(" in source
     assert "void connectToRelayHost();" in header
@@ -418,12 +420,12 @@ def test_wss_fronts_are_dialled_by_pinned_address_with_the_name_as_fallback():
 
 def test_wss_fronts_hide_kws_from_the_sni_and_have_a_plain_step():
     source = WSS_SOCKET_CPP.read_text(encoding="utf-8")
-    start = function_body(source, "void WssSocket::startClient()")
+    start = function_body(source, "WssClientConfig::WssClientConfig(const WssRoute &route)")
     # The zone is the TLS server name; kwsN.<zone> travels only in the Host header.
-    assert "IsCdn(_route) && !_route.plain" in start
-    assert "_route.domain.mid(dot + 1)" in start
-    assert "config.sni = _clientSni.constData();" in start
-    assert "config.plain = _route.plain ? 1 : 0;" in start
+    assert "IsCdn(route) && !route.plain" in start
+    assert "route.domain.mid(dot + 1)" in start
+    assert "_config.sni = _sni.constData();" in start
+    assert "_config.plain = route.plain ? 1 : 0;" in start
     cdn = function_body(source, "[[nodiscard]] std::optional<WssRoute> CdnRoute(")
     # The plain ws:// step is its own route with its own health record.
     assert "bool plain = false" in source

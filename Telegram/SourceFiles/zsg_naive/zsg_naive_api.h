@@ -188,4 +188,28 @@ struct Identity {
 };
 [[nodiscard]] const Identity &BrowserIdentity();
 
+// The Naive client config of a proxy entry, built in ONE place: the real SharedConnection::start and the "Check
+// connection" probe (zsg_pathtest) both use it. Owns the strings the config points to.
+class NaiveClientConfig {
+public:
+	NaiveClientConfig(
+		const QString &host,
+		int port,
+		const QString &user,
+		const QString &password);
+	NaiveClientConfig(const NaiveClientConfig &other) = delete;
+	NaiveClientConfig &operator=(const NaiveClientConfig &other) = delete;
+
+	[[nodiscard]] const NaiveConfig &config() const {
+		return _config;
+	}
+
+private:
+	QByteArray _host;
+	QByteArray _user;
+	QByteArray _password;
+	NaiveConfig _config;
+
+};
+
 } // namespace Zsg::Naive

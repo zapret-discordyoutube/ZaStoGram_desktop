@@ -257,6 +257,31 @@ const Trust &SystemTrust() {
 	return trust;
 }
 
+NaiveClientConfig::NaiveClientConfig(
+		const QString &host,
+		int port,
+		const QString &user,
+		const QString &password)
+: _host(host.toUtf8())
+, _user(user.toUtf8())
+, _password(password.toUtf8()) {
+	const auto &trust = SystemTrust();
+	const auto &identity = BrowserIdentity();
+	_config = NaiveConfig();
+	_config.host = _host.constData();
+	_config.port = uint16_t(port ? port : 443);
+	_config.user = _user.constData();
+	_config.password = _password.constData();
+	_config.extra_roots_pem = trust.pem.constData();
+	_config.extra_roots_der = trust.certs.data();
+	_config.extra_roots_der_count = trust.certs.size();
+	_config.user_agent = identity.userAgent;
+	_config.sec_ch_ua = identity.secChUa;
+	_config.sec_ch_ua_mobile = identity.secChUaMobile;
+	_config.sec_ch_ua_platform = identity.secChUaPlatform;
+	_config.send_preamble = 1;
+}
+
 const Identity &BrowserIdentity() {
 #if defined Q_OS_WIN
 	static const auto result = Identity{

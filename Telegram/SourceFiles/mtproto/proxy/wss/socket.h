@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtNetwork/QTcpSocket>
 
+#include <memory>
 #include <optional>
 
 namespace MTP::details {
@@ -45,6 +46,27 @@ struct WssRoute {
 	// and before the fronts that ignore suppression. The socket factory makes
 	// a WssDirectStepSocket for it, not a WebSocket.
 	bool direct = false;
+};
+
+// The zsgnaive client config of a route, built in ONE place: the real WssSocket::startClient and the "Check
+// connection" probe (zsg_pathtest) both use it, so the diagnostic cannot configure the handshake differently from the
+// client. Owns the strings the config points to; keep it alive as long as the library client.
+class WssClientConfig {
+public:
+	explicit WssClientConfig(const WssRoute &route);
+	WssClientConfig(const WssClientConfig &other) = delete;
+	WssClientConfig &operator=(const WssClientConfig &other) = delete;
+
+	[[nodiscard]] const Zsg::Naive::WsConfig &config() const {
+		return _config;
+	}
+
+private:
+	QByteArray _domain;
+	QByteArray _sni;
+	QByteArray _path;
+	Zsg::Naive::WsConfig _config;
+
 };
 
 // A phone's hotspot (Windows marks Android tethering as metered) reaches
@@ -194,9 +216,7 @@ private:
 	WssRoute _route;
 	const Zsg::Naive::Api *_api = nullptr;
 	Zsg::Naive::WsHandle *_client = nullptr;
-	QByteArray _clientDomain;
-	QByteArray _clientSni;
-	QByteArray _clientPath;
+	std::unique_ptr<WssClientConfig> _clientConfig;
 	QByteArray _readBuffer;
 	bool _upgraded = false;
 	bool _usedFallback = false;

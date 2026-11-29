@@ -1,0 +1,94 @@
+ZaStoGram path test, format 1
+file: path-test-20261129-171500.txt
+started: 2026-11-29T17:15:00+0300
+real_host_names: yes (ticked for this run)
+secrets: never recorded (no proxy secret, key, password, token or account data)
+finished: complete
+
+== environment ==
+app=golden
+network_type=wifi
+timezone=Europe/Moscow
+
+== hosts ==
+ep-71156d46  role=target kind=naive port=443 label=naive_entry_1 name=silent.front.invalid
+ep-da74ac28  role=target kind=faketls port=8443 label=faketls_entry_2 name=relay.front.invalid
+ep-33d22828  role=control kind=control port=443 label=control_1 name=control.invalid
+
+== attempts ==
+t=+0.003s host=ep-71156d46 role=target kind=naive profile=platform step=dns result=ok ms=12 tcp_ms=- detail=addresses=2
+t=+0.015s host=ep-71156d46 role=target kind=naive profile=platform step=tcp result=ok ms=31 tcp_ms=-
+t=+1.600s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=1/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+1.640s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=1/12 result=silent ms=- tcp_ms=30 detail=no_answer
+t=+1.680s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=1/12 result=server_hello ms=71 tcp_ms=29
+t=+1.720s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=1/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+1.760s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=1/12 result=silent ms=- tcp_ms=- detail=no_answer
+t=+3.100s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=2/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+3.140s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=2/12 result=server_hello ms=90 tcp_ms=30
+t=+3.180s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=2/12 result=server_hello ms=72 tcp_ms=29
+t=+3.220s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=2/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+3.260s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=2/12 result=ok ms=120 tcp_ms=-
+t=+4.600s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=3/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+4.640s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=3/12 result=silent ms=- tcp_ms=30 detail=no_answer
+t=+4.680s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=3/12 result=server_hello ms=73 tcp_ms=29
+t=+4.720s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=3/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+4.760s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=3/12 result=silent ms=- tcp_ms=- detail=no_answer
+t=+6.100s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=4/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+6.140s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=4/12 result=silent ms=- tcp_ms=30 detail=no_answer
+t=+6.180s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=4/12 result=server_hello ms=74 tcp_ms=29
+t=+6.220s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=4/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+6.260s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=4/12 result=ok ms=120 tcp_ms=-
+t=+7.600s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=5/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+7.640s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=5/12 result=silent ms=- tcp_ms=30 detail=no_answer
+t=+7.680s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=5/12 result=server_hello ms=75 tcp_ms=29
+t=+7.720s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=5/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+7.760s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=5/12 result=silent ms=- tcp_ms=- detail=no_answer
+t=+9.100s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=6/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+9.140s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=6/12 result=silent ms=- tcp_ms=30 detail=no_answer
+t=+9.180s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=6/12 result=server_hello ms=76 tcp_ms=29
+t=+9.220s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=6/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+9.260s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=6/12 result=ok ms=120 tcp_ms=-
+t=+10.600s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=7/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+10.640s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=7/12 result=server_hello ms=95 tcp_ms=30
+t=+10.680s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=7/12 result=server_hello ms=77 tcp_ms=29
+t=+10.720s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=7/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+10.760s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=7/12 result=silent ms=- tcp_ms=- detail=no_answer
+t=+12.100s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=8/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+12.140s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=8/12 result=silent ms=- tcp_ms=30 detail=no_answer
+t=+12.180s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=8/12 result=server_hello ms=78 tcp_ms=29
+t=+12.220s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=8/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+12.260s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=8/12 result=ok ms=120 tcp_ms=-
+t=+13.600s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=9/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+13.640s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=9/12 result=silent ms=- tcp_ms=30 detail=no_answer
+t=+13.680s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=9/12 result=server_hello ms=79 tcp_ms=29
+t=+13.720s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=9/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+13.760s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=9/12 result=silent ms=- tcp_ms=- detail=no_answer
+t=+15.100s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=10/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+15.140s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=10/12 result=silent ms=- tcp_ms=30 detail=no_answer
+t=+15.180s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=10/12 result=server_hello ms=80 tcp_ms=29
+t=+15.220s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=10/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+15.260s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=10/12 result=ok ms=120 tcp_ms=-
+t=+16.600s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=11/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+16.640s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=11/12 result=server_hello ms=99 tcp_ms=30
+t=+16.680s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=11/12 result=server_hello ms=81 tcp_ms=29
+t=+16.720s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=11/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+16.760s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=11/12 result=silent ms=- tcp_ms=- detail=no_answer
+t=+18.100s host=ep-71156d46 role=target kind=naive profile=naive_chrome step=real_client try=12/12 result=silent ms=- tcp_ms=31 detail=no_answer
+t=+18.140s host=ep-da74ac28 role=target kind=faketls profile=yandex step=real_client try=12/12 result=silent ms=- tcp_ms=30 detail=no_answer
+t=+18.180s host=ep-da74ac28 role=target kind=faketls profile=firefox step=real_client try=12/12 result=server_hello ms=82 tcp_ms=29
+t=+18.220s host=ep-33d22828 role=control kind=control profile=wss_chrome step=real_client try=12/12 result=server_hello ms=55 tcp_ms=18 app=upgrade_refused detail=wss_http_upgrade_failed
+t=+18.260s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platform_tls try=12/12 result=ok ms=120 tcp_ms=-
+
+== summary (answered N of M per host, profile and step) ==
+host         role     kind     profile          step         answered  alert rst  fin  silent connfail other  ttfb_ms(min/med/max)  verdict
+ep-71156d46  target   naive    naive_chrome     real_client  0/12      0    0    0    12     0       0      -  silent_after_tcp
+ep-da74ac28  target   faketls  yandex           real_client  3/12      0    0    0    9      0       0      90/95/99  intermittent
+ep-da74ac28  target   faketls  firefox          real_client  12/12     0    0    0    0      0       0      71/77/82  ok
+ep-33d22828  control  control  wss_chrome       real_client  12/12     0    0    0    0      0       0      55/55/55  ok
+ep-71156d46  target   naive    conscrypt        platform_tls 6/12      0    0    0    6      0       0      120/120/120  -
+
+== verdicts ==
+ep-71156d46 naive/naive_chrome: silent_after_tcp - TCP connects, the client hello goes out, and the server never answers. The host is silent to this client from this network: a filter on this path or a dead front.
+ep-da74ac28 faketls/yandex: intermittent - Some attempts were answered and some were not. That points to an overloaded node (full accept queue) or a rule that only sometimes matches; the per-attempt lines show the pattern over time.
+ep-da74ac28 faketls/firefox: ok - Every attempt got a TLS answer from the server: the path to this host works.
+ep-33d22828 control/wss_chrome: ok - Every attempt got a TLS answer from the server: the path to this host works.

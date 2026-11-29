@@ -1865,6 +1865,12 @@ PRIVATE
     zsg_naive/zsg_naive_socket.h
     zsg_naive/zsg_warp.cpp
     zsg_naive/zsg_warp.h
+    zsg_pathtest/pathtest_core.cpp
+    zsg_pathtest/pathtest_core.h
+    zsg_pathtest/pathtest_probe.cpp
+    zsg_pathtest/pathtest_probe.h
+    zsg_pathtest/pathtest_runner.cpp
+    zsg_pathtest/pathtest_runner.h
     mtproto/transport/connection_tcp.cpp
     mtproto/transport/connection_tcp.h
     mtproto/core_types.h

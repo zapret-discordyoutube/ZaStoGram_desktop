@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtNetwork/QTcpSocket>
 
+#include <memory>
 #include <vector>
 
 namespace Zsg::Naive {
@@ -93,6 +94,7 @@ private:
 	QByteArray _host;
 	QByteArray _user;
 	QByteArray _password;
+	std::unique_ptr<NaiveClientConfig> _clientConfig;
 	QString _error;
 	std::vector<NaiveSocket*> _sockets;
 	qint64 _created = 0;

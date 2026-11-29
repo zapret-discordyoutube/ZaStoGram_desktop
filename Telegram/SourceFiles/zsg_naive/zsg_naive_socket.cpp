@@ -156,21 +156,12 @@ bool SharedConnection::start() {
 	_user = _proxy.user.toUtf8();
 	_password = _proxy.password.toUtf8();
 
-	const auto &trust = SystemTrust();
-	const auto &identity = BrowserIdentity();
-	auto config = NaiveConfig();
-	config.host = _host.constData();
-	config.port = uint16_t(_proxy.port ? _proxy.port : 443);
-	config.user = _user.constData();
-	config.password = _password.constData();
-	config.extra_roots_pem = trust.pem.constData();
-	config.extra_roots_der = trust.certs.data();
-	config.extra_roots_der_count = trust.certs.size();
-	config.user_agent = identity.userAgent;
-	config.sec_ch_ua = identity.secChUa;
-	config.sec_ch_ua_mobile = identity.secChUaMobile;
-	config.sec_ch_ua_platform = identity.secChUaPlatform;
-	config.send_preamble = 1;
+	_clientConfig = std::make_unique<NaiveClientConfig>(
+		_proxy.host,
+		_proxy.port,
+		_proxy.user,
+		_proxy.password);
+	const auto &config = _clientConfig->config();
 	char error[256] = {};
 	_client = _api->naiveNew(&config, error, sizeof(error));
 	if (!_client) {
