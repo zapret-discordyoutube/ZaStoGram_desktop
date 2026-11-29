@@ -8,6 +8,7 @@ ZaStoGram "Check connection" module: see pathtest_probe.h.
 #include "zsg_pathtest/pathtest_core.h"
 
 #include <QtCore/QElapsedTimer>
+#include <QtNetwork/QNetworkProxy>
 #include <QtNetwork/QSslSocket>
 #include <QtNetwork/QTcpSocket>
 
@@ -54,6 +55,7 @@ struct Hooks {
 	auto total = QElapsedTimer();
 	total.start();
 	auto tcp = QTcpSocket();
+	tcp.setProxy(QNetworkProxy::NoProxy); // the probe dials the host itself, never through the app's proxy
 	tcp.connectToHost(address, quint16(port));
 	if (!tcp.waitForConnected(timeoutMs)) {
 		result.cls = kConnectFailed;
@@ -324,6 +326,7 @@ ProbeResult ProbeTcp(
 	auto total = QElapsedTimer();
 	total.start();
 	auto tcp = QTcpSocket();
+	tcp.setProxy(QNetworkProxy::NoProxy); // the probe dials the host itself, never through the app's proxy
 	tcp.connectToHost(address, quint16(port));
 	if (tcp.waitForConnected(timeoutMs)) {
 		result.cls = kOk;
@@ -345,6 +348,7 @@ ProbeResult ProbeRawHello(
 	auto total = QElapsedTimer();
 	total.start();
 	auto tcp = QTcpSocket();
+	tcp.setProxy(QNetworkProxy::NoProxy); // the probe dials the host itself, never through the app's proxy
 	tcp.connectToHost(address, quint16(port));
 	if (!tcp.waitForConnected(timeoutMs)) {
 		result.cls = kConnectFailed;
@@ -391,6 +395,7 @@ ProbeResult ProbePlatformTls(
 	auto total = QElapsedTimer();
 	total.start();
 	auto socket = QSslSocket();
+	socket.setProxy(QNetworkProxy::NoProxy);
 	// Only whether the server answers TLS matters here, not whether its certificate is one we trust.
 	socket.setPeerVerifyMode(QSslSocket::VerifyNone);
 	socket.connectToHostEncrypted(address, quint16(port), sni);

@@ -390,6 +390,24 @@ std::vector<Report::Row> Report::summarize() const {
 		}
 		row.verdict = Judge(dnsFailed(row.hostId), own, controlsFail && row.role != kRoleControl);
 	}
+	// Worker threads finish in any order: keep the table in the order of the hosts table, real client before the
+	// platform check (a real run on 2026-11-29 printed the rows of two hosts interleaved).
+	const auto hostIndex = [&](const std::string &id) {
+		for (size_t i = 0; i != _hosts.size(); ++i) {
+			if (_hosts[i].id == id) {
+				return i;
+			}
+		}
+		return _hosts.size();
+	};
+	std::stable_sort(rows.begin(), rows.end(), [&](const Row &x, const Row &y) {
+		const auto hx = hostIndex(x.hostId);
+		const auto hy = hostIndex(y.hostId);
+		if (hx != hy) {
+			return hx < hy;
+		}
+		return (x.step == kStepRealClient ? 0 : 1) < (y.step == kStepRealClient ? 0 : 1);
+	});
 	return rows;
 }
 

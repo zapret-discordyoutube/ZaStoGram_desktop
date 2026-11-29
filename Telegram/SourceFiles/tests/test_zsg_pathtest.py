@@ -86,6 +86,15 @@ def test_the_probe_does_not_show_the_whole_server_list_to_the_provider():
     assert "start(false, false)" in box and "start(false, true)" in box
 
 
+def test_every_probe_socket_bypasses_the_application_proxy():
+    # Found by the first real desktop run with a proxy enabled: a QTcpSocket picks up the application-wide proxy and
+    # the probe to the proxy host itself failed in 2 ms ("connect_error"). Every socket of the probe dials directly.
+    probe = read(MODULE / "pathtest_probe.cpp")
+    sockets = probe.count("QTcpSocket();") + probe.count("QSslSocket();")
+    assert sockets >= 4
+    assert probe.count("setProxy(QNetworkProxy::NoProxy)") == sockets
+
+
 def test_the_developer_hook_is_inert_without_its_environment_variable():
     runner = read(MODULE / "pathtest_runner.cpp")
     assert 'qEnvironmentVariable("ZSG_PATHTEST_SELFTEST")' in runner

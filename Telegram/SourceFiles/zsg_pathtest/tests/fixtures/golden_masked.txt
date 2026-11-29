@@ -82,10 +82,10 @@ t=+18.260s host=ep-71156d46 role=target kind=naive profile=conscrypt step=platfo
 == summary (answered N of M per host, profile and step) ==
 host         role     kind     profile          step         answered  alert rst  fin  silent connfail other  ttfb_ms(min/med/max)  verdict
 ep-71156d46  target   naive    naive_chrome     real_client  0/12      0    0    0    12     0       0      -  silent_after_tcp
+ep-71156d46  target   naive    conscrypt        platform_tls 6/12      0    0    0    6      0       0      120/120/120  -
 ep-da74ac28  target   faketls  yandex           real_client  3/12      0    0    0    9      0       0      90/95/99  intermittent
 ep-da74ac28  target   faketls  firefox          real_client  12/12     0    0    0    0      0       0      71/77/82  ok
 ep-33d22828  control  control  wss_chrome       real_client  12/12     0    0    0    0      0       0      55/55/55  ok
-ep-71156d46  target   naive    conscrypt        platform_tls 6/12      0    0    0    6      0       0      120/120/120  -
 
 == verdicts ==
 ep-71156d46 naive/naive_chrome: silent_after_tcp - TCP connects, the client hello goes out, and the server never answers. The host is silent to this client from this network: a filter on this path or a dead front.
