@@ -62,7 +62,6 @@ std::string Quote(const std::string &value) {
 	return out;
 }
 
-std::string Format(const char *format, ...) __attribute__((format(printf, 1, 2)));
 std::string Format(const char *format, ...) {
 	char buffer[1024];
 	va_list args;
