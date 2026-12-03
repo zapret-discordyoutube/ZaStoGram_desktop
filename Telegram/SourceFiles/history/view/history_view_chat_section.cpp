@@ -6168,10 +6168,9 @@ void ChatWidget::listOpenDocument(
 			item->e2eCloudEventObjectId());
 		return;
 	}
-	const auto showDrawButton = CanSendResolved(
-		_peer,
-		resolvedTopic(),
-		SendPermission::Files);
+	const auto showDrawButton = _topic
+		? Data::CanSendAnyOf(_topic, Data::FilesSendRestrictions())
+		: Data::CanSendAnyOf(_peer, Data::FilesSendRestrictions());
 	const auto open = [&](Fn<void()> opened) {
 		controller()->openDocument(
 			document,

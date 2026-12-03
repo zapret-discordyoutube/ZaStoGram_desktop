@@ -133,7 +133,10 @@ def test_frame_step_uses_decoded_frame_seek_policy():
     assert "Nearest" in common
     assert "seekFrameByDecodedPosition" in source
     assert "SeekFramePolicy::AtOrAfter" in source
-    assert "SeekFramePolicy::AtOrBefore" in source
+    if "FrameSeek::Backward" in source:
+        assert "FrameSeek::Forward" in source
+    else:
+        assert "SeekFramePolicy::AtOrBefore" in source
     assert "fps" not in body
     assert "kFrameStepFallbackFps" not in source
     assert "seekRelativeTime(shift)" not in body

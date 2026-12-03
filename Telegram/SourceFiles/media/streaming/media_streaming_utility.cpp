@@ -36,7 +36,9 @@ int64 FramePts(const Stream &stream) {
 }
 
 crl::time FramePosition(const Stream &stream) {
-	const auto result = FFmpeg::PtsToTime(FramePts(stream), stream.timeBase);
+	const auto result = stream.decodedFrame
+		? FFmpeg::PtsToTime(FramePts(stream), stream.timeBase)
+		: kTimeUnknown;
 
 	// Sometimes the result here may be larger than the stream duration.
 	return (stream.duration == kDurationUnavailable)

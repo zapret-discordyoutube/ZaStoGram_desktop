@@ -528,6 +528,8 @@ void OverlayWidget::RendererRhi::render(
 		return;
 	}
 	const auto clear = [&] {
+		// Still clear the backing texture: leaving it untouched would
+		// composite stale or uninitialized GPU memory into the window.
 		cb->beginPass(rt, QColor(0, 0, 0, 0), { 1.0f, 0 });
 		cb->endPass();
 	};

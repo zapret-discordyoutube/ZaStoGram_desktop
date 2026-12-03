@@ -1016,9 +1016,18 @@ EOF
 
 FROM builder AS rust
 RUN <<EOF
-wget -O rustup-init.sh https://sh.rustup.rs
-sh rustup-init.sh -y --no-modify-path --profile minimal --default-toolchain 1.96.1
-rm rustup-init.sh
+wget -q -O /tmp/rustup-init \
+	https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init
+echo '20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c  /tmp/rustup-init' \
+	| sha256sum --check
+chmod 700 /tmp/rustup-init
+/tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.91.0
+rm /tmp/rustup-init
+rustup toolchain install 1.96.1 --profile minimal
+rustup default 1.96.1
+rustup component add llvm-tools --toolchain 1.91.0
+rustc --version
+cargo --version
 strip --strip-debug $(rustc --print target-libdir)/*.rlib
 EOF
 
