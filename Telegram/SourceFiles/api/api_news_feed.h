@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_read_metrics.h"
 #include "base/timer.h"
 #include "data/data_messages.h"
-#include "mtproto/sender.h"
+#include "mtproto/instance/sender.h"
 
 class ApiWrap;
 class History;

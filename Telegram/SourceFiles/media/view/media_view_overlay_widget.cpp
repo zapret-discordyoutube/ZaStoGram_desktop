@@ -6139,10 +6139,6 @@ void OverlayWidget::restartAtProgress(float64 progress) {
 		duration * std::clamp(progress, 0., 1.));
 }
 
-void OverlayWidget::restartAtSeekPosition(crl::time position) {
-	restartAtSeekPosition(position, Streaming::SeekFramePolicy::AtOrAfter);
-}
-
 void OverlayWidget::restartAtSeekPosition(
 		crl::time position,
 		Streaming::SeekFramePolicy policy) {

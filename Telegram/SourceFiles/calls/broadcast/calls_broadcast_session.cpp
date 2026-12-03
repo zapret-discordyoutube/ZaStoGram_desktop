@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/broadcast/calls_broadcast_session.h"
 
 #include "base/call_delayed.h"
+#include "mtproto/instance/mtp_instance.h"
 
 namespace Calls::Broadcast {
 namespace {

@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/unixtime.h"
 #include "calls/broadcast/calls_broadcast_audio_part.h"
+#include "mtproto/dc_id.h"
 
 namespace Calls::Broadcast {
 namespace {

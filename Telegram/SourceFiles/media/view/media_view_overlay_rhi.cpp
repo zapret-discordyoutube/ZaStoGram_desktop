@@ -637,14 +637,14 @@ void OverlayWidget::RendererRhi::render(
 	// The window is translucent, so the pass must clear with the actual
 	// (premultiplied) background color: clearing with transparent black
 	// leaves the window see-through wherever no quad covers a pixel.
-	const auto clear = rhiClearColor();
+	const auto clearColor = rhiClearColor();
 	cb->beginPass(
 		rt,
 		QColor::fromRgbF(
-			clear.redF() * clear.alphaF(),
-			clear.greenF() * clear.alphaF(),
-			clear.blueF() * clear.alphaF(),
-			clear.alphaF()),
+			clearColor.redF() * clearColor.alphaF(),
+			clearColor.greenF() * clearColor.alphaF(),
+			clearColor.blueF() * clearColor.alphaF(),
+			clearColor.alphaF()),
 		{ 1.0f, 0 },
 		_rub);
 	_rub = nullptr;

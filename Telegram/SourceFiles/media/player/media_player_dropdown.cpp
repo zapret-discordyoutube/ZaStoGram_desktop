@@ -184,7 +184,6 @@ public:
 		const style::MediaSpeedMenu &st,
 		MenuStepper &&descriptor);
 
-	not_null<QAction*> action() const override;
 	bool isEnabled() const override;
 
 protected:
@@ -200,7 +199,6 @@ private:
 	[[nodiscard]] float64 normalized(float64 value) const;
 
 	const style::MediaSpeedMenu &_st;
-	const not_null<QAction*> _dummyAction;
 	MenuStepper _descriptor;
 	Ui::Text::String _label;
 	QString _valueText;
@@ -223,7 +221,6 @@ StepperItem::StepperItem(
 	MenuStepper &&descriptor)
 : Ui::Menu::ItemBase(parent, st.dropdown.menu)
 , _st(st)
-, _dummyAction(new QAction(parent))
 , _descriptor(std::move(descriptor))
 , _height(st.sliderPadding.top()
 	+ st.dropdown.menu.itemStyle.font->height
@@ -406,10 +403,6 @@ void StepperItem::wheelEvent(QWheelEvent *e) {
 		stepBy(delta > 0 ? 1 : -1);
 	}
 	e->accept();
-}
-
-not_null<QAction*> StepperItem::action() const {
-	return _dummyAction;
 }
 
 bool StepperItem::isEnabled() const {
