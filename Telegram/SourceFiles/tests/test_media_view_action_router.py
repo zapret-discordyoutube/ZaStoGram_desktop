@@ -179,32 +179,30 @@ def test_exact_frame_seek_is_buffer_gated():
     assert "_documentMedia->loaded()" in exact_ready
     assert "kExactFrameSeekLoadAhead" in exact_ready
     assert "SeekFramePolicy::AtOrAfter" in source
-    # Frame stepping never approximates by time: forward steps advance
-    # the live pipeline by exactly one frame, backwards steps use the
-    # frame history or an exact AtOrBefore seek.
+    # Frame stepping never approximates by time: both directions use the
+    # decoder's exact PTS anchor, while backwards steps first use history.
     assert "seekFrameByApproximatePosition" not in source
-    assert "stepVideoFrameForward()" in frame_step
     assert "stepVideoFrameBackwardCached()" in frame_step
-    assert "SeekFramePolicy::AtOrBefore" in frame_step
+    assert "player.frameStepAnchor(frameSeek)" in frame_step
+    assert "startStreamingAt(player.videoPosition(), frameSeek, anchor)" in frame_step
     assert "seekFramePolicyForPosition(" in seek_finished
 
 
 def test_frame_step_shows_every_real_frame():
     source = read("SourceFiles/media/view/media_view_overlay_widget.cpp")
     header = read("SourceFiles/media/view/media_view_overlay_widget.h")
-    forward = function_body(
+    frame_step = function_body(
         source,
-        "void OverlayWidget::stepVideoFrameForward()")
+        "void OverlayWidget::seekFrameByDecodedPosition(int direction)")
     capture = function_body(
         source,
         "void OverlayWidget::frameStepCaptureCurrent()")
 
     assert "_frameStepHistory" in header
-    assert "_frameStepWaitMode" in header
-    # A live forward step switches the track to the no-drop mode, so
-    # exactly one real frame is advanced.
-    assert "setFrameStepWaitMode(true)" in forward
-    assert "_frameStepForwardPending = true" in forward
+    assert "FrameSeek::Forward" in frame_step
+    assert "FrameSeek::Backward" in frame_step
+    assert "frameStepAnchor(frameSeek)" in frame_step
+    assert "_frameStepForwardPending = true" in frame_step
     # History frames own their pixel data.
     assert "image.detach()" in capture
     assert "kFrameStepHistoryBudget" in capture

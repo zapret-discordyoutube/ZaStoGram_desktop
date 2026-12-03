@@ -10,6 +10,8 @@
     "nv-codec-headers": "installed again by the ffmpeg build script",
     "gas-preprocessor": "perl tool run by the dav1d, openh264 and ffmpeg builds",
     "tlottie": "crate sources compiled by tdesktop_rust (cargo add --path ..\\tlottie)",
+    "tinyasr": "crate sources compiled by tdesktop_rust",
+    "tinylid": "crate sources compiled by tdesktop_rust",
     "wallet-engine": "crate sources compiled by tdesktop_rust",
     "tdesktop_rust/out": "generated src/wallet_engine/wallet_engine.cpp compiled by cmake/external/wallet_engine"
   },

@@ -373,9 +373,8 @@ void FillChooseFilterMenu(
 		auto item = base::make_unique_q<FilterAction>(
 			menu->menu(),
 			menu->st().menu,
-			new QAction(
-				Ui::Text::FixAmpersandInAction(title.text.text),
-				menu.get()),
+			Ui::Text::FixAmpersandInAction(title.text.text),
+			nullptr,
 			*contains ? &st::mediaPlayerMenuCheck : nullptr,
 			*contains ? &st::mediaPlayerMenuCheck : nullptr);
 		const auto raw = item.get();
@@ -383,7 +382,7 @@ void FillChooseFilterMenu(
 			raw->Ui::Menu::Action::setIcon(
 				*contains ? &st::mediaPlayerMenuCheck : nullptr,
 				*contains ? &st::mediaPlayerMenuCheck : nullptr);
-			raw->action()->setEnabled(*contains
+			raw->setEnabled(*contains
 				? validator.canRemove(id)
 				: validator.canAdd());
 		};
@@ -526,9 +525,8 @@ bool FillChooseFilterWithAdminedGroupsMenu(
 		auto item = base::make_unique_q<FilterAction>(
 			menu->menu(),
 			menu->st().menu,
-			new QAction(
-				Ui::Text::FixAmpersandInAction(title.text.text),
-				menu.get()),
+			Ui::Text::FixAmpersandInAction(title.text.text),
+			nullptr,
 			contains ? &st::mediaPlayerMenuCheck : nullptr,
 			contains ? &st::mediaPlayerMenuCheck : nullptr);
 		const auto triggered = [=, raw = item.get()] {

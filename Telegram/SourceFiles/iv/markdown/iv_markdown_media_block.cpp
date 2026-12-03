@@ -10,7 +10,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/markdown/iv_markdown_article.h"
 #include "iv/markdown/iv_markdown_article_layout_blocks.h"
 #include "iv/markdown/iv_markdown_prepare.h"
-#include "lang/lang_keys.h"
 #include "rpl/lifetime.h"
 #include "styles/palette.h"
 
@@ -367,7 +366,9 @@ void ChannelMediaBlock::rebuildLayout(int width) {
 	// document structure. Reserve the action slot in both states so learning
 	// whether the user joined can only change paint and hit testing, never the
 	// title wrapping or the message height.
-	_actionText = tr::lng_iv_join_channel(tr::now);
+	_actionText = _channelRuntime
+		? _channelRuntime->joinText()
+		: tr::lng_iv_join_channel(tr::now);
 	_actionWidth = std::max(actionStyle.font->width(_actionText), 1);
 	const auto actionTextHeight = TextLineHeight(actionStyle);
 	const auto actionOuterWidth = _actionWidth

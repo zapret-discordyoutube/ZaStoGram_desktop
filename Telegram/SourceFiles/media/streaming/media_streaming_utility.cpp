@@ -20,13 +20,23 @@ constexpr auto kSkipInvalidDataPackets = 10;
 
 } // namespace
 
-crl::time FramePosition(const Stream &stream, not_null<AVFrame*> frame) {
+int64 FramePts(const Stream &, not_null<AVFrame*> frame) {
 	const auto pts = (frame->best_effort_timestamp != AV_NOPTS_VALUE)
 		? frame->best_effort_timestamp
 		: (frame->pts != AV_NOPTS_VALUE)
 		? frame->pts
 		: frame->pkt_dts;
-	const auto result = FFmpeg::PtsToTime(pts, stream.timeBase);
+	return pts;
+}
+
+int64 FramePts(const Stream &stream) {
+	return !stream.decodedFrame
+		? AV_NOPTS_VALUE
+		: FramePts(stream, stream.decodedFrame.get());
+}
+
+crl::time FramePosition(const Stream &stream) {
+	const auto result = FFmpeg::PtsToTime(FramePts(stream), stream.timeBase);
 
 	// Sometimes the result here may be larger than the stream duration.
 	return (stream.duration == kDurationUnavailable)
@@ -34,10 +44,15 @@ crl::time FramePosition(const Stream &stream, not_null<AVFrame*> frame) {
 		: std::min(result, stream.duration);
 }
 
-crl::time FramePosition(const Stream &stream) {
-	return stream.decodedFrame
-		? FramePosition(stream, stream.decodedFrame.get())
-		: kTimeUnknown;
+crl::time FramePosition(const Stream &stream, not_null<AVFrame*> frame) {
+	const auto result = FFmpeg::PtsToTime(
+		FramePts(stream, frame),
+		stream.timeBase);
+
+	// Sometimes the result here may be larger than the stream duration.
+	return (stream.duration == kDurationUnavailable)
+		? result
+		: std::min(result, stream.duration);
 }
 
 FFmpeg::AvErrorWrap ProcessPacket(Stream &stream, FFmpeg::Packet &&packet) {

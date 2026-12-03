@@ -56,6 +56,7 @@ private:
 		return _size;
 	}
 	bool feedPart(int64 offset, const QByteArray &bytes) override;
+	void requeueOffset(int64 offset) override;
 	void cancelOnFail() override;
 
 	void cancelForOffset(int64 offset);
@@ -70,6 +71,7 @@ private:
 	MTP::Sender _api;
 
 	PriorityQueue _requested;
+	base::flat_map<int64, int> _sentPriorities;
 	rpl::event_stream<LoadedPart> _parts;
 	rpl::event_stream<SpeedEstimate> _speedEstimate;
 
