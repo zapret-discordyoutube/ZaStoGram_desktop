@@ -747,7 +747,8 @@ enum class ManifestAdoption {
 
 	// The bytes after the signature and the hash are authenticated now.
 	auto authenticated = Updates::VerifiedUpdate();
-	authenticated.envelope.payload = compressed.mid(hSigLen + hShaLen);
+	authenticated.envelope.package = compressed;
+	authenticated.envelope.payloadOffset = size_t(hSigLen + hShaLen);
 	auto error = QString();
 	const auto uncompressed = Updates::DecompressUpdatePayload(
 		authenticated,

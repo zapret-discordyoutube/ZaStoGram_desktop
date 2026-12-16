@@ -802,8 +802,10 @@ void Instance::Private::syncHttpUnixtime() {
 	// Only a fake-TLS MTProto proxy needs this request going around it.
 	if (base::unixtime::http_valid()
 		|| _httpUnixtimeLoader
-		|| (_proxySettings.isEnabled()
-			&& _proxySettings.selected().type != ProxyData::Type::Mtproto)) {
+		|| (_runtime->proxy().enabled
+			&& _runtime->proxy().enabled()
+			&& _runtime->proxy().selected
+			&& _runtime->proxy().selected().type != ProxyData::Type::Mtproto)) {
 		return;
 	}
 	_httpUnixtimeLoader = std::make_unique<SpecialConfigRequest>([=] {
