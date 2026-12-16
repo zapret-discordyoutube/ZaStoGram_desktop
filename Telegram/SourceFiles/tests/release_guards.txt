@@ -34,4 +34,3 @@ Telegram/SourceFiles/tests/test_zastogram_libs_keep.py
 Telegram/SourceFiles/tests/test_zastogram_login_guard.py
 Telegram/SourceFiles/tests/test_zastogram_diag.py
 Telegram/SourceFiles/tests/test_zsg_pathtest.py
-Telegram/SourceFiles/tests/test_openmls_rust_toolchain.py
