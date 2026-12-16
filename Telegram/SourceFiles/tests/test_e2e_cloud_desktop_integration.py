@@ -1092,7 +1092,7 @@ def verify_protected_history_uses_the_native_timeline_and_composer() -> None:
     )
     send = function_body(
         widget,
-        "void HistoryWidget::send(Api::SendOptions options)",
+        "void HistoryWidget::send(Api::SendOptions options, bool withAiStyle)",
         "void HistoryWidget::sendRichDraft(",
     )
     attach = function_body(

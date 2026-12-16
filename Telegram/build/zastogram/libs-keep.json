@@ -12,6 +12,8 @@
     "tlottie": "crate sources compiled by tdesktop_rust (cargo add --path ..\\tlottie)",
     "tinyasr": "crate sources compiled by tdesktop_rust",
     "tinylid": "crate sources compiled by tdesktop_rust",
+    "tmath": "crate sources compiled by tdesktop_rust; its replay/ is copied into out/include",
+    "tmarkdown": "crate sources compiled by tdesktop_rust",
     "wallet-engine": "crate sources compiled by tdesktop_rust",
     "tdesktop_rust/out": "generated src/wallet_engine/wallet_engine.cpp compiled by cmake/external/wallet_engine"
   },
