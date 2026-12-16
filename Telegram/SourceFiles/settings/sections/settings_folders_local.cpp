@@ -58,7 +58,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		auto p = QPainter(this);
 		st::menuIconDelete.paintInCenter(p, rect());
 	}
 
@@ -88,7 +88,7 @@ protected:
 	}
 
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		auto p = QPainter(this);
 		paintRipple(p, QPoint());
 		p.setRenderHint(QPainter::Antialiasing);
 

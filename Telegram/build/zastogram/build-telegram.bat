@@ -30,6 +30,11 @@ if not defined ZSG_API_HASH (echo === ENVIRONMENT NOT READY: telegram_api.txt mu
 if "%ZSG_API_ID%"=="4" (echo === ENVIRONMENT NOT READY: api_id is the public test id === & echo === exit code: 1 at %DATE% %TIME% === & exit /b 1)
 if "%ZSG_API_ID%"=="17349" (echo === ENVIRONMENT NOT READY: api_id is the public tdesktop id === & echo === exit code: 1 at %DATE% %TIME% === & exit /b 1)
 
+rem A Qt upgrade leaves find_program results of the removed Qt in CMakeCache
+rem (QSB_EXECUTABLE, WINDEPLOYQT_EXECUTABLE -> Libraries\win64\Qt-<old>\bin, found
+rem 2026-12-16 on 6.12.0 -> 6.12.1): drop every cached *_EXECUTABLE whose file is gone,
+rem so CMake looks the tool up again in the current Qt.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$c = Join-Path $env:ZSG_REPO 'out\CMakeCache.txt'; if (Test-Path $c) { $l = @(Get-Content $c -Encoding UTF8); $k = @($l | Where-Object { -not (($_ -match '^[A-Za-z0-9_]+_EXECUTABLE:FILEPATH=(.+)$') -and -not (Test-Path -LiteralPath $Matches[1])) }); if ($k.Count -ne $l.Count) { 'dropping ' + ($l.Count - $k.Count) + ' stale tool path(s) from CMakeCache'; [IO.File]::WriteAllLines($c, [string[]]$k) } }"
 cd /d "%ZSG_REPO%\Telegram"
 call configure.bat -G "Ninja Multi-Config" -D TDESKTOP_API_TEST=OFF -D TDESKTOP_API_ID=%ZSG_API_ID% -D TDESKTOP_API_HASH=%ZSG_API_HASH% ^
  -D CMAKE_CONFIGURATION_TYPES=Release ^

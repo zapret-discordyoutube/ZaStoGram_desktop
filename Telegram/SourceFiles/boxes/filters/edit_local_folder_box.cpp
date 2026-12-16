@@ -105,7 +105,7 @@ protected:
 	}
 
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		auto p = QPainter(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		const auto fill = _color.isEmpty()
 			? st::windowBgActive->c
