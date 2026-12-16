@@ -32,9 +32,11 @@ if "%ZSG_API_ID%"=="17349" (echo === ENVIRONMENT NOT READY: api_id is the public
 
 rem A Qt upgrade leaves find_program results of the removed Qt in CMakeCache
 rem (QSB_EXECUTABLE, WINDEPLOYQT_EXECUTABLE -> Libraries\win64\Qt-<old>\bin, found
-rem 2026-12-16 on 6.12.0 -> 6.12.1): drop every cached *_EXECUTABLE whose file is gone,
-rem so CMake looks the tool up again in the current Qt.
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$c = Join-Path $env:ZSG_REPO 'out\CMakeCache.txt'; if (Test-Path $c) { $l = @(Get-Content $c -Encoding UTF8); $k = @($l | Where-Object { -not (($_ -match '^[A-Za-z0-9_]+_EXECUTABLE:FILEPATH=(.+)$') -and -not (Test-Path -LiteralPath $Matches[1])) }); if ($k.Count -ne $l.Count) { 'dropping ' + ($l.Count - $k.Count) + ' stale tool path(s) from CMakeCache'; [IO.File]::WriteAllLines($c, [string[]]$k) } }"
+rem 2026-12-16 on 6.12.0 -> 6.12.1): every cached *_EXECUTABLE whose file is gone is reset
+rem to <NAME>-NOTFOUND, so CMake looks the tool up again in the current Qt. The line is
+rem rewritten, not removed: a "//" doc line must be followed by its entry, else the cache
+rem fails to parse.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$c = Join-Path $env:ZSG_REPO 'out\CMakeCache.txt'; if (Test-Path $c) { $n = 0; $l = @(Get-Content $c -Encoding UTF8 | ForEach-Object { if (($_ -match '^([A-Za-z0-9_]+_EXECUTABLE):FILEPATH=(.+)$') -and ($Matches[2] -notlike '*-NOTFOUND') -and -not (Test-Path -LiteralPath $Matches[2])) { $n++; $Matches[1] + ':FILEPATH=' + $Matches[1] + '-NOTFOUND' } else { $_ } }); if ($n) { 'reset ' + $n + ' stale tool path(s) in CMakeCache'; [IO.File]::WriteAllLines($c, [string[]]$l) } }"
 cd /d "%ZSG_REPO%\Telegram"
 call configure.bat -G "Ninja Multi-Config" -D TDESKTOP_API_TEST=OFF -D TDESKTOP_API_ID=%ZSG_API_ID% -D TDESKTOP_API_HASH=%ZSG_API_HASH% ^
  -D CMAKE_CONFIGURATION_TYPES=Release ^
