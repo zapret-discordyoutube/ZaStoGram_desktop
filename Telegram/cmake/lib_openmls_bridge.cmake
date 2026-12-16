@@ -48,7 +48,12 @@ if (WIN32)
         COMMAND ${CMAKE_COMMAND}
             -D library=${openmls_bridge_library}
             -D rustc=${openmls_bridge_rustc}
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rename_rust_eh_personality.cmake)
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rename_rust_eh_personality.cmake
+        # compiler_builtins comes from tdesktop_rust only (LNK1227 otherwise).
+        COMMAND ${CMAKE_COMMAND}
+            -D library=${openmls_bridge_library}
+            -D rustc=${openmls_bridge_rustc}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/drop_rust_compiler_builtins.cmake)
 elseif (APPLE)
     set(openmls_bridge_library_dir
         ${openmls_bridge_target_dir}/universal)
