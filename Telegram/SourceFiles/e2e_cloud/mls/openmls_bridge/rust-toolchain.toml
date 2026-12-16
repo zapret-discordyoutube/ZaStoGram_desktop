@@ -1,5 +1,9 @@
 [toolchain]
-channel = "1.91.0"
+# Must equal rustToolchain in Telegram/build/prepare/prepare.py: both Rust
+# static libraries (tdesktop_rust and this bridge) carry compiler_builtins, and
+# copies from two toolchains clash in the linker (LNK1227 on __udivti3, 7.5.3).
+# Guard: Telegram/SourceFiles/tests/test_openmls_rust_toolchain.py.
+channel = "1.96.1"
 profile = "minimal"
 # llvm-ar/llvm-nm/llvm-objcopy for cmake/rename_rust_eh_personality.cmake.
 components = ["llvm-tools"]
