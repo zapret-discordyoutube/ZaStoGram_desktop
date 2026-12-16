@@ -19,12 +19,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/view/media_view_recognition_selection.h"
 #include "media/media_common.h"
 #include "media/system_media_controls_video.h"
+#include "platform/platform_overlay_widget.h"
 #include "platform/platform_text_recognition.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/radial_animation.h"
 #include "ui/gl/gl_surface.h"
 #include "ui/rp_widget.h"
 
+class QPainter;
 class History;
 struct PollAnswer;
 
@@ -109,12 +111,6 @@ public:
 
 	void setSystemMediaControls(SystemMediaControlsVideoSink *sink);
 
-	enum class TouchBarItemType {
-		Photo,
-		Video,
-		None,
-	};
-
 	[[nodiscard]] bool isActive() const;
 	[[nodiscard]] bool isHidden() const;
 	[[nodiscard]] bool isMinimized() const;
@@ -189,6 +185,10 @@ private:
 		HistoryItem *item = nullptr;
 		MsgId topicRootId = 0;
 		PeerId monoforumPeerId = 0;
+
+		[[nodiscard]] bool valid() const {
+			return item || !v::is_null(data);
+		}
 	};
 	using InstantViewItem = std::variant<PhotoData*, DocumentData*>;
 	using InstantViewItems = std::vector<InstantViewItem>;
@@ -212,11 +212,16 @@ private:
 	struct StartStreaming {
 		StartStreaming() : continueStreaming(false), startTime(0) {
 		}
-		StartStreaming(bool continueStreaming, crl::time startTime)
+		StartStreaming(
+			bool continueStreaming,
+			crl::time startTime,
+			bool seekToStartTime = false)
 		: continueStreaming(continueStreaming)
+		, seekToStartTime(seekToStartTime)
 		, startTime(startTime) {
 		}
 		const bool continueStreaming = false;
+		const bool seekToStartTime = false;
 		const crl::time startTime = 0;
 	};
 
@@ -391,6 +396,7 @@ private:
 	[[nodiscard]] Entity entityForCollage(int index) const;
 	[[nodiscard]] Entity entityByIndex(int index) const;
 	[[nodiscard]] Entity entityForItemId(const FullMsgId &itemId) const;
+	[[nodiscard]] std::optional<Entity> nextSharedMediaEntity(int delta) const;
 	bool moveToEntity(const Entity &entity, int preloadDelta = 0);
 
 	void setContext(std::variant<
@@ -411,7 +417,7 @@ private:
 	[[nodiscard]] std::optional<SharedMediaKey> sharedMediaKey() const;
 	[[nodiscard]] std::optional<SharedMediaType> computeOverviewType() const;
 	bool validSharedMedia() const;
-	void validateSharedMedia();
+	void validateSharedMedia(int extendDelta = 0);
 	void handleSharedMediaUpdate(SharedMediaWithLastSlice &&update);
 
 	struct UserPhotos;
@@ -589,26 +595,26 @@ private:
 
 	void paintRadialLoading(not_null<Renderer*> renderer);
 	void paintRadialLoadingContent(
-		Painter &p,
+		QPainter &p,
 		QRect inner,
 		bool radial,
 		float64 radialOpacity) const;
-	void paintThemePreviewContent(Painter &p, QRect outer, QRect clip);
+	void paintThemePreviewContent(QPainter &p, QRect outer, QRect clip);
 	void paintDocumentBubbleContent(
-		Painter &p,
+		QPainter &p,
 		QRect outer,
 		QRect icon,
 		QRect clip) const;
-	void paintSaveMsgContent(Painter &p, QRect outer, QRect clip);
+	void paintSaveMsgContent(QPainter &p, QRect outer, QRect clip);
 	void paintControls(not_null<Renderer*> renderer, float64 opacity);
 	void paintFooterContent(
-		Painter &p,
+		QPainter &p,
 		QRect outer,
 		QRect clip,
 		float64 opacity);
 	[[nodiscard]] QRect footerGeometry() const;
 	void paintCaptionContent(
-		Painter &p,
+		QPainter &p,
 		QRect outer,
 		QRect clip,
 		float64 opacity);
@@ -617,7 +623,7 @@ private:
 	void updateStoryCaptionLayer();
 	[[nodiscard]] QRect storyCaptionShadow() const;
 	void paintGroupThumbsContent(
-		Painter &p,
+		QPainter &p,
 		QRect outer,
 		QRect clip,
 		float64 opacity);
@@ -628,14 +634,14 @@ private:
 	[[nodiscard]] bool isSaveMsgShown() const;
 
 	void showChapterIndicator(const QString &name, int direction);
-	void paintChapterContent(Painter &p, QRect outer, QRect clip);
+	void paintChapterContent(QPainter &p, QRect outer, QRect clip);
 	[[nodiscard]] bool isChapterShown() const;
 	void updateChapter();
 
 	void startSpeedBoost();
 	void stopSpeedBoost();
 	void updateSpeedBoostRect();
-	void paintSpeedBoostContent(Painter &p, QRect outer, QRect clip);
+	void paintSpeedBoostContent(QPainter &p, QRect outer, QRect clip);
 	[[nodiscard]] bool isSpeedBoostShown() const;
 	void updateSpeedBoost();
 
@@ -967,10 +973,6 @@ private:
 
 	base::flat_map<Over, crl::time> _animations;
 	base::flat_map<Over, anim::value> _animationOpacities;
-
-	rpl::event_stream<Media::Player::TrackState> _touchbarTrackState;
-	rpl::event_stream<TouchBarItemType> _touchbarDisplay;
-	rpl::event_stream<bool> _touchbarFullscreenToggled;
 
 	int _verticalWheelDelta = 0;
 	float64 _pinchZoomAccumulated = 0.;

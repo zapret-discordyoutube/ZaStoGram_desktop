@@ -65,7 +65,8 @@ public:
 		MTP::DcId dcId,
 		int index,
 		int amountAtRequestStart,
-		crl::time timeAtRequestStart);
+		crl::time timeAtRequestStart,
+		bool floodDelayed);
 	void checkSendNextAfterSuccess(MTP::DcId dcId);
 	void checkSendNextAfterCancel();
 	[[nodiscard]] int chooseSessionIndex(MTP::DcId dcId) const;
@@ -220,6 +221,7 @@ private:
 		uint64 diagnosticLaneOrdinal = 0;
 		int64 partOffset = -1; // >= 0 for a piece of a split part
 		int limit = kDownloadPartSize;
+		bool floodDelayed = false;
 
 		inline bool operator<(const RequestData &other) const {
 			return offset < other.offset;
@@ -328,7 +330,7 @@ private:
 		int64 offset,
 		bytes::const_span buffer);
 
-	void subscribeToNonPremiumLimit();
+	void subscribeToDelays();
 
 	const not_null<DownloadManagerMtproto*> _owner;
 	const MTP::DcId _dcId = 0;
@@ -350,7 +352,7 @@ private:
 	base::flat_map<RequestData, QByteArray> _cdnUncheckedParts;
 	mtpRequestId _cdnHashesRequestId = 0;
 
-	rpl::lifetime _nonPremiumLimitSubscription;
+	rpl::lifetime _delaysLifetime;
 
 };
 

@@ -1567,7 +1567,7 @@ void Viewport::RendererRhi::drawControls(
 
 	auto drawRasterOverlay = [&](
 			QRect rect,
-			Fn<void(Painter&)> method,
+			Fn<void(QPainter&)> method,
 			float opacity) {
 		paintUsingRaster(rect, std::move(method), opacity);
 	};
@@ -1597,13 +1597,14 @@ void Viewport::RendererRhi::drawControls(
 			pauseIconTop,
 			st::groupCallPaused.width(),
 			st::groupCallPaused.height());
-		drawRasterOverlay(iconRect, [&](Painter &p) {
+		const auto paintIcon = [&](QPainter &p) {
 			st::groupCallPaused.paint(
 				p,
 				iconRect.x(),
 				iconRect.y(),
 				width);
-		}, float(paused));
+		};
+		drawRasterOverlay(iconRect, paintIcon, float(paused));
 
 		if (_owner->wide()) {
 			const auto pauseTextTop =
@@ -1621,21 +1622,22 @@ void Viewport::RendererRhi::drawControls(
 				pauseTextTop,
 				textWidth,
 				st::semiboldFont->height);
-			drawRasterOverlay(textRect, [&](Painter &p) {
+			const auto paintText = [&](QPainter &p) {
 				p.setPen(st::groupCallVideoTextFg);
 				p.setFont(st::semiboldFont);
 				p.drawText(
 					textRect,
 					pausedText,
 					style::al_top);
-			}, float(paused));
+			};
+			drawRasterOverlay(textRect, paintText, float(paused));
 		}
 	}
 
 	if (pinVisible) {
 		const auto pinInner = tile->pinInner();
 		const auto pinRect = pinInner.translated(x, y);
-		drawRasterOverlay(pinRect, [&](Painter &p) {
+		const auto paintPin = [&](QPainter &p) {
 			auto hq = PainterHighQualityEnabler(p);
 			VideoTile::PaintPinButton(
 				p,
@@ -1645,11 +1647,12 @@ void Viewport::RendererRhi::drawControls(
 				_owner->widget()->width(),
 				&_pinBackground,
 				&_pinIcon);
-		}, 1.f);
+		};
+		drawRasterOverlay(pinRect, paintPin, 1.f);
 
 		const auto backInner = tile->backInner();
 		const auto backRect = backInner.translated(x, y);
-		drawRasterOverlay(backRect, [&](Painter &p) {
+		const auto paintBack = [&](QPainter &p) {
 			auto hq = PainterHighQualityEnabler(p);
 			VideoTile::PaintBackButton(
 				p,
@@ -1657,7 +1660,8 @@ void Viewport::RendererRhi::drawControls(
 				backRect.y(),
 				_owner->widget()->width(),
 				&_pinBackground);
-		}, 1.f);
+		};
+		drawRasterOverlay(backRect, paintBack, 1.f);
 	}
 
 	if (nameVisible) {
@@ -1674,12 +1678,13 @@ void Viewport::RendererRhi::drawControls(
 			icon.width(),
 			icon.height());
 		if (!muteRect.isEmpty()) {
-			drawRasterOverlay(muteRect, [&](Painter &p) {
+			const auto paintMute = [&](QPainter &p) {
 				row->paintMuteIcon(
 					p,
 					muteRect,
 					MembersRowStyle::Video);
-			}, 1.f);
+			};
+			drawRasterOverlay(muteRect, paintMute, 1.f);
 		}
 
 		const auto hasWidth = width
@@ -1692,7 +1697,7 @@ void Viewport::RendererRhi::drawControls(
 			hasWidth,
 			st::semiboldFont->height);
 		if (!nameRect.isEmpty()) {
-			drawRasterOverlay(nameRect, [&](Painter &p) {
+			const auto paintName = [&](QPainter &p) {
 				p.setPen(st::groupCallVideoTextFg);
 				row->name().drawLeftElided(
 					p,
@@ -1700,14 +1705,15 @@ void Viewport::RendererRhi::drawControls(
 					nameRect.y(),
 					nameRect.width(),
 					nameRect.x() + nameRect.width());
-			}, 1.f);
+			};
+			drawRasterOverlay(nameRect, paintName, 1.f);
 		}
 	}
 }
 
 void Viewport::RendererRhi::paintUsingRaster(
 		QRect rect,
-		Fn<void(Painter&)> method,
+		Fn<void(QPainter&)> method,
 		float opacity) {
 	if (!_initialized) {
 		return;
@@ -1721,7 +1727,7 @@ void Viewport::RendererRhi::paintUsingRaster(
 	raster.setDevicePixelRatio(_factor);
 	raster.fill(Qt::transparent);
 	{
-		auto painter = Painter(&raster);
+		auto painter = QPainter(&raster);
 		painter.translate(-rect.topLeft());
 		method(painter);
 	}
@@ -1857,7 +1863,7 @@ void Viewport::RendererRhi::ensureButtonsImage() {
 	image.fill(Qt::transparent);
 	image.setDevicePixelRatio(_ifactor);
 	{
-		auto p = Painter(&image);
+		auto p = QPainter(&image);
 		auto hq = PainterHighQualityEnabler(p);
 
 		_pinOn = QRect(QPoint(), pinOnSize * _ifactor);

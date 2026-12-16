@@ -315,7 +315,7 @@ void PaintFrameInner(
 		Unexpected("Rotation in PaintFrameInner.");
 	};
 
-	PainterHighQualityEnabler hq(p);
+	auto hq = PainterHighQualityEnabler(p);
 	if (rotation) {
 		p.rotate(rotation);
 	}

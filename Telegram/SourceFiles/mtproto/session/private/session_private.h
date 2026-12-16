@@ -123,6 +123,7 @@ private:
 	void checkAuthKey();
 	void authKeyChecked();
 	void destroyTemporaryKey();
+	void keyWasPossiblyDestroyed();
 	void clearUnboundKeyCreator();
 	void releaseKeyCreationOnFail();
 	void applyAuthKey(AuthKeyPtr &&encryptionKey);
@@ -172,6 +173,7 @@ private:
 		std::unique_ptr<SessionBoundKeyCreator> keyCreator;
 		mtpMsgId bindMsgId = 0;
 		crl::time bindMessageSent = 0;
+		bool destroyAnswerQueued = false;
 	};
 
 	const not_null<Instance*> _instance;

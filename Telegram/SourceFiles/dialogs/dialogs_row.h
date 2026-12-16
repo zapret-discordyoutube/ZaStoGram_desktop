@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/userpic_view.h"
 #include "ui/image/image_location.h"
 
+class QPainter;
 class History;
 class HistoryItem;
 
@@ -49,7 +50,7 @@ public:
 	virtual ~BasicRow();
 
 	virtual void paintUserpic(
-		Painter &p,
+		QPainter &p,
 		not_null<Entry*> entry,
 		PeerData *peer,
 		Ui::VideoUserpic *videoUserpic,
@@ -110,7 +111,7 @@ public:
 		bool insideCommunity = false,
 		bool hidden = false) const;
 	void paintUserpic(
-		Painter &p,
+		QPainter &p,
 		not_null<Entry*> entry,
 		PeerData *peer,
 		Ui::VideoUserpic *videoUserpic,

@@ -488,7 +488,7 @@ void SessionTransport::connectToServer(bool afterConfig) {
 	if (_state.testConnections.empty()) {
 		if (_owner->_delegate->isKeysDestroyer()) {
 			LOG(("MTP Error: DC %1 options for not found for auth key destruction!").arg(_owner->_shiftedDcId));
-			_owner->_delegate->keyWasPossiblyDestroyed(_owner->_shiftedDcId);
+			_owner->keyWasPossiblyDestroyed();
 			return;
 		} else if (afterConfig) {
 			LOG(("MTP Error: DC %1 options for not found right after config load!").arg(_owner->_shiftedDcId));

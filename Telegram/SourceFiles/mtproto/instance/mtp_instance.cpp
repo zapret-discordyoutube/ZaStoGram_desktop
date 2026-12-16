@@ -318,6 +318,7 @@ public:
 
 	[[nodiscard]] auto nonPremiumDelayedRequests() const
 	-> rpl::producer<mtpRequestId>;
+	[[nodiscard]] rpl::producer<mtpRequestId> floodDelayedRequests() const;
 	[[nodiscard]] rpl::producer<> frozenErrorReceived() const;
 
 	void restart();
@@ -432,6 +433,7 @@ private:
 		ShiftedDcId shiftedDcId,
 		SessionRole role);
 	void scheduleSessionDestroy(ShiftedDcId shiftedDcId);
+	[[nodiscard]] ShiftedDcId chooseDestroyKeyDcId(DcId dcId) const;
 	[[nodiscard]] not_null<QThread*> getThreadForDc(ShiftedDcId shiftedDcId);
 
 	void applyDomainIps(
@@ -472,7 +474,7 @@ private:
 	rpl::variable<DcId> _mainDcId = Fields::kDefaultMainDc;
 	bool _mainDcIdForced = false;
 	base::flat_map<DcId, std::unique_ptr<Dcenter>> _dcenters;
-	std::vector<std::unique_ptr<Dcenter>> _dcentersToDestroy;
+	base::flat_map<ShiftedDcId, std::unique_ptr<Dcenter>> _dcentersToDestroy;
 	rpl::event_stream<DcId> _dcTemporaryKeyChanged;
 
 	Session *_mainSession = nullptr;
@@ -512,6 +514,7 @@ private:
 	Fn<void(ShiftedDcId shiftedDcId)> _sessionResetHandler;
 
 	rpl::event_stream<mtpRequestId> _nonPremiumDelayedRequests;
+	rpl::event_stream<mtpRequestId> _floodDelayedRequests;
 	rpl::event_stream<> _frozenErrorReceived;
 
 	base::Timer _checkDelayedTimer;
@@ -622,13 +625,7 @@ Instance::Private::Private(
 		auto dcId = key->dcId();
 		auto shiftedDcId = dcId;
 		if (isKeysDestroyer()) {
-			shiftedDcId = MTP::destroyKeyNextDcId(shiftedDcId);
-
-			// There could be several keys for one dc if we're destroying them.
-			// Place them all in separate shiftedDcId so that they won't conflict.
-			while (_keysForWrite.find(shiftedDcId) != _keysForWrite.cend()) {
-				shiftedDcId = MTP::destroyKeyNextDcId(shiftedDcId);
-			}
+			shiftedDcId = chooseDestroyKeyDcId(dcId);
 		}
 		_keysForWrite[shiftedDcId] = key;
 		addDc(shiftedDcId, std::move(key));
@@ -651,6 +648,8 @@ Instance::Private::Private(
 				_connectionStatus->resetProxyStatus();
 			}
 			_connectionStatus->resetNotices();
+			// The HTTP time sync went through the old route: drop it.
+			_httpUnixtimeLoader = nullptr;
 		}, _lifetime);
 	}
 }
@@ -800,7 +799,11 @@ void Instance::Private::badConfigurationError(const ProxyData &proxy) {
 }
 
 void Instance::Private::syncHttpUnixtime() {
-	if (base::unixtime::http_valid() || _httpUnixtimeLoader) {
+	// Only a fake-TLS MTProto proxy needs this request going around it.
+	if (base::unixtime::http_valid()
+		|| _httpUnixtimeLoader
+		|| (_proxySettings.isEnabled()
+			&& _proxySettings.selected().type != ProxyData::Type::Mtproto)) {
 		return;
 	}
 	_httpUnixtimeLoader = std::make_unique<SpecialConfigRequest>([=] {
@@ -821,6 +824,10 @@ rpl::producer<ShiftedDcId> Instance::Private::restartsByTimeout() const {
 auto Instance::Private::nonPremiumDelayedRequests() const
 -> rpl::producer<mtpRequestId> {
 	return _nonPremiumDelayedRequests.events();
+}
+
+rpl::producer<mtpRequestId> Instance::Private::floodDelayedRequests() const {
+	return _floodDelayedRequests.events();
 }
 
 rpl::producer<> Instance::Private::frozenErrorReceived() const {
@@ -1105,7 +1112,7 @@ not_null<Dcenter*> Instance::Private::addDc(
 void Instance::Private::removeDc(ShiftedDcId shiftedDcId) {
 	const auto i = _dcenters.find(shiftedDcId);
 	if (i != _dcenters.end()) {
-		_dcentersToDestroy.push_back(std::move(i->second));
+		_dcentersToDestroy.emplace(shiftedDcId, std::move(i->second));
 		_dcenters.erase(i);
 	}
 }
@@ -1181,14 +1188,7 @@ void Instance::Private::addKeysForDestroy(AuthKeysList &&keys) {
 	Expects(isKeysDestroyer());
 
 	for (auto &key : keys) {
-		const auto dcId = key->dcId();
-		auto shiftedDcId = MTP::destroyKeyNextDcId(dcId);
-
-		// There could be several keys for one dc if we're destroying them.
-		// Place them all in separate shiftedDcId so that they won't conflict.
-		while (_keysForWrite.find(shiftedDcId) != _keysForWrite.cend()) {
-			shiftedDcId = MTP::destroyKeyNextDcId(shiftedDcId);
-		}
+		const auto shiftedDcId = chooseDestroyKeyDcId(key->dcId());
 		_keysForWrite[shiftedDcId] = key;
 
 		addDc(shiftedDcId, std::move(key));
@@ -1757,6 +1757,9 @@ bool Instance::Private::handleRetryError(
 
 	checkDelayedRequests();
 
+	if (retry.delay != details::DefaultRpcErrorRetry::Delay::Backoff) {
+		_floodDelayedRequests.fire_copy(requestId);
+	}
 	if (nonPremiumDelay) {
 		_nonPremiumDelayedRequests.fire_copy(requestId);
 	}
@@ -2023,6 +2026,16 @@ void Instance::Private::scheduleSessionDestroy(ShiftedDcId shiftedDcId) {
 	});
 }
 
+ShiftedDcId Instance::Private::chooseDestroyKeyDcId(DcId dcId) const {
+	auto result = MTP::destroyKeyNextDcId(dcId);
+
+	// Several keys for one dc each get a separate shiftedDcId.
+	while (_keysForWrite.contains(result)
+		|| _dcentersToDestroy.contains(result)) {
+		result = MTP::destroyKeyNextDcId(result);
+	}
+	return result;
+}
 
 not_null<QThread*> Instance::Private::getThreadForDc(
 		ShiftedDcId shiftedDcId) {
@@ -2134,8 +2147,10 @@ void Instance::Private::performKeyDestroy(ShiftedDcId shiftedDcId) {
 void Instance::Private::completedKeyDestroy(ShiftedDcId shiftedDcId) {
 	Expects(isKeysDestroyer());
 
+	if (!_keysForWrite.remove(shiftedDcId)) {
+		return;
+	}
 	removeDc(shiftedDcId);
-	_keysForWrite.erase(shiftedDcId);
 	killSession(shiftedDcId);
 	if (_dcenters.empty()) {
 		_allKeysDestroyed.fire({});
@@ -2270,6 +2285,10 @@ void Instance::processCallback(const Response &response) {
 
 rpl::producer<mtpRequestId> Instance::nonPremiumDelayedRequests() const {
 	return _private->nonPremiumDelayedRequests();
+}
+
+rpl::producer<mtpRequestId> Instance::floodDelayedRequests() const {
+	return _private->floodDelayedRequests();
 }
 
 rpl::producer<> Instance::frozenErrorReceived() const {

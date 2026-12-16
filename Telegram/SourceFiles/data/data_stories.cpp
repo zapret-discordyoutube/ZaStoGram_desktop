@@ -32,7 +32,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/serialize_peer.h"
 #include "storage/storage_account.h"
 #include "ui/layers/show.h"
-#include "ui/text/text_utilities.h"
 
 #include <QtCore/QBuffer>
 

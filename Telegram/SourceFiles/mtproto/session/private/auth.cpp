@@ -157,7 +157,7 @@ void SessionPrivate::applyAuthKey(AuthKeyPtr &&encryptionKey) {
 		// We are here to destroy an old key, so we're done.
 		LOG(("MTP Error: No key %1 in updateAuthKey() for destroying."
 			).arg(_shiftedDcId));
-		_delegate->keyWasPossiblyDestroyed(_shiftedDcId);
+		keyWasPossiblyDestroyed();
 	} else if (!_authState.keyCreator) {
 		const auto dcType = tryAcquireKeyCreation();
 		if (_authState.keyCreator && dcType != _currentDcType) {
@@ -387,6 +387,12 @@ void SessionPrivate::authKeyChecked() {
 	_sessionState.data->queueNeedToResumeAndSend();
 }
 
+void SessionPrivate::keyWasPossiblyDestroyed() {
+	if (!_authState.destroyAnswerQueued) {
+		_delegate->keyWasPossiblyDestroyed(_shiftedDcId);
+	}
+}
+
 void SessionPrivate::destroyTemporaryKey() {
 	if (_delegate->isKeysDestroyer()) {
 		LOG(("MTP Info: -404 error received in destroyer %1, assuming key was destroyed.").arg(_shiftedDcId));
@@ -394,7 +400,7 @@ void SessionPrivate::destroyTemporaryKey() {
 			ProxyDiagnosticsPhase::MtpKeyDestroyed,
 			ProxyDiagnosticsSeverity::Info,
 			u"key destroyer confirmed key gone"_q);
-		_delegate->keyWasPossiblyDestroyed(_shiftedDcId);
+		keyWasPossiblyDestroyed();
 		return;
 	}
 	LOG(("MTP Info: -404 error received in %1 with temporary key, assuming it was destroyed.").arg(_shiftedDcId));

@@ -1,9 +1,9 @@
 # ZaStoGram dev releases use their CI build id, not Telegram's beta version bit:
 # keep BetaChannel 0 and no ".beta" suffix after upstream version bumps.
-AppVersion         7005000
+AppVersion         7005003
 AppVersionStrMajor 7.5
-AppVersionStrSmall 7.5
-AppVersionStr      7.5.0
+AppVersionStrSmall 7.5.3
+AppVersionStr      7.5.3
 BetaChannel        0
 AlphaVersion       0
-AppVersionOriginal 7.5
+AppVersionOriginal 7.5.3

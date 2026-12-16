@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/markdown/iv_markdown_media_block.h"
 #include "iv/markdown/iv_markdown_slideshow_chrome.h"
 
+#include <QtGui/QPainter>
 #include <QtCore/QDate>
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
@@ -296,7 +297,7 @@ public:
 	[[nodiscard]] int firstLineBaseline() const override;
 
 	void paint(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context) const override;
 
 	[[nodiscard]] ClickHandlerPtr linkAt(QPoint point) const override;
@@ -373,6 +374,7 @@ private:
 	int _requestedWidth = 0;
 	bool _supported = false;
 	MediaBlockHost *_registeredBridgeHost = nullptr;
+
 };
 
 IvHistoryViewBlock::IvHistoryViewBlock(
@@ -457,7 +459,7 @@ int IvHistoryViewBlock::firstLineBaseline() const {
 }
 
 void IvHistoryViewBlock::paint(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context) const {
 	if (!_media || _geometry.isEmpty() || !alive()) {
 		return;
@@ -798,7 +800,7 @@ public:
 	[[nodiscard]] int firstLineBaseline() const override;
 
 	void paint(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context) const override;
 
 	[[nodiscard]] ClickHandlerPtr linkAt(QPoint point) const override;
@@ -881,20 +883,20 @@ private:
 	[[nodiscard]] IvHistoryViewHit resolveHit(QPoint point) const;
 
 	void paintSlide(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context,
 		QRect visible,
 		not_null<HistoryView::Media*> media,
 		int shift) const;
 
 	void paintFrame(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context,
 		QRect visible,
 		const style::MarkdownGroupedMedia &st) const;
 
 	void paintRoundedFrame(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context,
 		QRect visible,
 		const style::MarkdownGroupedMedia &st,
@@ -1720,7 +1722,7 @@ bool IvHistoryViewSlideshowBlock::probeSupport() {
 }
 
 void IvHistoryViewSlideshowBlock::paintSlide(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context,
 		QRect visible,
 		not_null<HistoryView::Media*> media,
@@ -1735,7 +1737,7 @@ void IvHistoryViewSlideshowBlock::paintSlide(
 }
 
 void IvHistoryViewSlideshowBlock::paintFrame(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context,
 		QRect visible,
 		const style::MarkdownGroupedMedia &st) const {
@@ -1829,7 +1831,7 @@ void IvHistoryViewSlideshowBlock::paintFrame(
 }
 
 void IvHistoryViewSlideshowBlock::paintRoundedFrame(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context,
 		QRect visible,
 		const style::MarkdownGroupedMedia &st,
@@ -1841,13 +1843,11 @@ void IvHistoryViewSlideshowBlock::paintRoundedFrame(
 	}
 	_frameCache.setDevicePixelRatio(ratio);
 	_frameCache.fill(Qt::transparent);
-	auto q = Painter(&_frameCache);
+	auto q = QPainter(&_frameCache);
 	q.setFont(p.font());
 	q.setPen(p.pen());
 	q.setBrush(p.brush());
 	q.setRenderHints(p.renderHints());
-	q.setInactive(p.inactive());
-	q.setTextPalette(p.textPalette());
 	q.translate(-_geometry.topLeft());
 	q.setClipRect(visible);
 	paintFrame(q, context, visible, st);
@@ -1857,7 +1857,7 @@ void IvHistoryViewSlideshowBlock::paintRoundedFrame(
 }
 
 void IvHistoryViewSlideshowBlock::paint(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context) const {
 	const auto media = activeMedia();
 	if (!media || _geometry.isEmpty()) {

@@ -255,6 +255,7 @@ private:
 		float64 nextSpeed = 1.;
 		struct WithSpeed {
 			int64 fineTunedPosition = 0;
+			int64 sourcePosition = 0;
 			int64 position = 0;
 			int64 length = 0;
 			int64 bufferedPosition = 0;
@@ -394,6 +395,8 @@ QMutex *audioPlayerMutex();
 
 // Thread: Any.
 bool audioCheckError();
+// Thread: Any. Must be locked: AudioMutex.
+bool audioDeviceIsConnected();
 
 } // namespace internal
 

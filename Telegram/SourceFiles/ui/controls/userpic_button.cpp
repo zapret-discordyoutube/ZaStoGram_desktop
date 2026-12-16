@@ -43,7 +43,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/ripple_animation.h"
 #include "ui/effects/upload_progress_overlay.h"
 #include "ui/layers/generic_box.h"
-#include "ui/text/text_utilities.h"
 #include "ui/widgets/menu/menu_action.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/empty_userpic.h"
@@ -128,7 +127,7 @@ QPixmap CreateSquarePixmap(int width, Callback &&paintCallback) {
 	image.setDevicePixelRatio(style::DevicePixelRatio());
 	image.fill(Qt::transparent);
 	{
-		Painter p(&image);
+		auto p = QPainter(&image);
 		paintCallback(p);
 	}
 	return Ui::PixmapFromImage(std::move(image));
@@ -612,7 +611,7 @@ void UserpicButton::setupPeerViewers() {
 }
 
 void UserpicButton::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
 	if (!_waiting && _notShownYet) {
 		_notShownYet = false;
@@ -653,7 +652,7 @@ void UserpicButton::paintEvent(QPaintEvent *e) {
 			_st.photoSize);
 	} else {
 		if (_a_appearance.animating()) {
-			p.drawPixmapLeft(photoPosition, width(), _oldUserpic);
+			Ui::DrawPixmapLeft(p, photoPosition, width(), _oldUserpic);
 			p.setOpacity(_a_appearance.value(1.));
 		}
 		paintUserpicFrame(p, photoPosition);
@@ -735,7 +734,7 @@ void UserpicButton::paintEvent(QPaintEvent *e) {
 	}
 }
 
-void UserpicButton::paintUserpicFrame(Painter &p, QPoint photoPosition) {
+void UserpicButton::paintUserpicFrame(QPainter &p, QPoint photoPosition) {
 	checkStreamedIsStarted();
 	if (_streamed
 		&& _streamed->player().ready()
@@ -784,7 +783,7 @@ void UserpicButton::paintUserpicFrame(Painter &p, QPoint photoPosition) {
 			_streamed->markFrameShown();
 		}
 	} else {
-		p.drawPixmapLeft(photoPosition, width(), _userpic);
+		Ui::DrawPixmapLeft(p, photoPosition, width(), _userpic);
 	}
 }
 
@@ -1158,7 +1157,7 @@ void UserpicButton::showCustom(QImage &&image) {
 					* Ui::ForumUserpicRadiusMultiplier()))
 			: Images::Circle(std::move(small)));
 	} else {
-		_userpic = CreateSquarePixmap(_st.photoSize, [&](Painter &p) {
+		_userpic = CreateSquarePixmap(_st.photoSize, [&](QPainter &p) {
 			fillShape(p, CreateDefaultGradientBrush(_st.photoSize));
 		});
 	}
@@ -1228,7 +1227,7 @@ void UserpicButton::showUploadProgress() {
 }
 
 void UserpicButton::fillShape(QPainter &p, QBrush brush) const {
-	PainterHighQualityEnabler hq(p);
+	auto hq = PainterHighQualityEnabler(p);
 	p.setPen(Qt::NoPen);
 	p.setBrush(brush);
 	const auto size = _st.photoSize;
@@ -1252,7 +1251,7 @@ void UserpicButton::prepareUserpicPixmap() {
 		: (_source == Source::NonPersonalPhoto
 			|| (_source == Source::NonPersonalIfHasPersonal
 				&& hasPersonalPhotoLocally()));
-	_userpic = CreateSquarePixmap(size, [&](Painter &p) {
+	_userpic = CreateSquarePixmap(size, [&](QPainter &p) {
 		if (_userpicHasImage) {
 			if (_showPeerUserpic) {
 				_peer->paintUserpic(p, _userpicView, {

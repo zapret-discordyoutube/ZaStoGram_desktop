@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "mtproto/core_types.h"
 
+#include <optional>
+
 namespace MTP::details {
 
 class SessionPrivate;
@@ -110,6 +112,14 @@ private:
 	[[nodiscard]] HandleResult handleBindResponse(
 		mtpMsgId requestMsgId,
 		const mtpBuffer &response);
+	[[nodiscard]] std::optional<HandleResult> handleDestroyAuthKeyAnswer(
+		const mtpPrime *from,
+		const mtpPrime *end,
+		OuterInfo info);
+	void queueResponse(
+		mtpBuffer &&reply,
+		mtpMsgId outerMsgId,
+		mtpRequestId requestId);
 	mtpBuffer ungzip(const mtpPrime *from, const mtpPrime *end) const;
 	void handleMsgsStates(const QVector<MTPlong> &ids, const QByteArray &states);
 	bool requestsFixTimeSalt(const QVector<MTPlong> &ids, const OuterInfo &info);

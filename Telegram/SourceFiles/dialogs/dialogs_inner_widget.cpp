@@ -12,10 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_read_metrics.h"
 #include "apiwrap.h"
 #include "base/platform/base_platform_info.h"
-#include "base/qt/qt_common_adapters.h"
 #include "base/call_delayed.h"
-#include "base/options.h"
-#include "base/unixtime.h"
 #include "boxes/filters/edit_filter_box.h"
 #include "boxes/peers/edit_forum_topic_box.h"
 #include "boxes/contacts_box.h"
@@ -37,10 +34,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document.h"
 #include "data/data_drafts.h"
 #include "data/data_folder.h"
-#include "data/data_groups.h"
 #include "data/data_forum.h"
 #include "data/data_forum_icons.h"
 #include "data/data_forum_topic.h"
+#include "data/data_groups.h"
 #include "data/data_histories.h"
 #include "data/data_chat_filters_tree.h"
 #include "data/data_media_types.h"
@@ -62,7 +59,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/dialogs_list_views.h"
 #include "dialogs/dialogs_quick_action.h"
 #include "dialogs/dialogs_row.h"
-#include "dialogs/dialogs_search_from_controllers.h"
 #include "dialogs/dialogs_search_tags.h"
 #include "dialogs/dialogs_three_state_icon.h"
 #include "dialogs/dialogs_widget.h"
@@ -72,7 +68,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
-#include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
@@ -83,14 +78,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_account.h"
 #include "ui/chat/chats_filter_tag.h"
 #include "ui/controls/delete_message_context_action.h"
-#include "ui/effects/loading_element.h"
 #include "ui/effects/ripple_animation.h"
+#include "ui/effects/skeleton_rows.h"
 #include "ui/effects/thanos_effect_session.h"
 #include "ui/text/text_options.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/buttons.h"
-#include "ui/widgets/multi_select.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/delayed_activation.h"
@@ -453,12 +447,16 @@ InnerWidget::InnerWidget(
 		refreshWithArchiveSlide();
 	}, lifetime());
 
+	const auto newsWindow = (_controller->windowId().type
+		== Window::SeparateType::News);
 	rpl::merge(
 		session().data().chatsFilters().changed(),
 		session().data().chatsFilters().tagsEnabledChanges() | rpl::to_empty
 	) | rpl::on_next([=] {
 		_chatsFilterTags.clear();
-		_shownList->updateHeights(_narrowRatio);
+		if (!newsWindow) {
+			_shownList->updateHeights(_narrowRatio);
+		}
 		refreshWithCollapsedRows();
 	}, lifetime());
 
@@ -471,7 +469,7 @@ InnerWidget::InnerWidget(
 		using Event = Data::Session::ChatListEntryRefresh;
 		session().data().chatListEntryRefreshes(
 		) | rpl::filter([=](const Event &event) {
-			if (_waitingAllChatListEntryRefreshesForTags) {
+			if (newsWindow || _waitingAllChatListEntryRefreshesForTags) {
 				return false;
 			}
 			if (event.existenceChanged) {
@@ -516,7 +514,7 @@ InnerWidget::InnerWidget(
 						row->entry()->setColorIndexForFilterId(filterId, c);
 					}
 				}
-				if (_shownList->updateHeights(_narrowRatio)) {
+				if (!newsWindow && _shownList->updateHeights(_narrowRatio)) {
 					refresh();
 				}
 			} else {
@@ -855,6 +853,27 @@ int InnerWidget::shownHeight(int till) const {
 		: _shownList->height();
 }
 
+bool InnerWidget::hasCustomHeightRows(int top, int bottom) const {
+	const auto offset = dialogsOffset();
+	const auto &list = _shownList->all();
+	for (auto i = list.findByY(top - offset); i != list.cend(); ++i) {
+		const auto row = (*i).get();
+		if (row->top() >= bottom - offset) {
+			break;
+		} else if (row->height() != st::defaultDialogRow.height) {
+			return true;
+		}
+	}
+	return false;
+}
+
+int InnerWidget::pinnedRowsBottom() const {
+	const auto count = PinnedDialogsCount(_filterId, _shownList);
+	return count
+		? dialogsOffset() + shownHeight(fixedOnTopCount() + count)
+		: 0;
+}
+
 int InnerWidget::pinnedOffset() const {
 	return dialogsOffset() + shownHeight(fixedOnTopCount());
 }
@@ -1144,10 +1163,8 @@ void InnerWidget::showSavedSublists() {
 }
 
 void InnerWidget::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
-	p.setInactive(
-		_controller->isGifPausedAtLeastFor(Window::GifPauseReason::Any));
 	if (!_savedSublists && _controller->contentOverlapped(this, e)) {
 		return;
 	}
@@ -1345,8 +1362,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 					if (view) {
 						view->resetLastPaintGeometry();
 					}
-					auto q = Painter(&image);
-					q.setInactive(p.inactive());
+					auto q = QPainter(&image);
 					Ui::RowPainter::Paint(q, row, nullptr, context);
 					auto cached = CachedRow();
 					cached.badge = badge.emojiStatusRect();
@@ -1515,7 +1531,8 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 				const auto &font = st::defaultSubsectionTitle.style.font;
 				p.setFont(font);
 				p.setPen(st::windowActiveTextFg);
-				p.drawTextLeft(
+				Ui::DrawTextLeft(
+					p,
 					st::searchedBarPosition.x(),
 					st::searchedBarPosition.y(),
 					fullWidth,
@@ -1671,7 +1688,12 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, st::searchedBarBg);
 			p.setFont(st::searchedBarFont);
 			p.setPen(st::searchedBarFg);
-			p.drawTextLeft(st::searchedBarPosition.x(), st::searchedBarPosition.y(), width(), tr::lng_search_global_results(tr::now));
+			Ui::DrawTextLeft(
+				p,
+				st::searchedBarPosition.x(),
+				st::searchedBarPosition.y(),
+				width(),
+				tr::lng_search_global_results(tr::now));
 			p.translate(0, st::searchedBarHeight);
 
 			auto skip = peerSearchOffset();
@@ -1738,7 +1760,12 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 				p.fillRect(0, 0, fullWidth, st::searchedBarHeight, st::searchedBarBg);
 				p.setFont(st::searchedBarFont);
 				p.setPen(st::searchedBarFg);
-				p.drawTextLeft(st::searchedBarPosition.x(), st::searchedBarPosition.y(), width(), text);
+				Ui::DrawTextLeft(
+					p,
+					st::searchedBarPosition.x(),
+					st::searchedBarPosition.y(),
+					width(),
+					text);
 				p.translate(0, st::searchedBarHeight);
 			}
 			return;
@@ -1748,7 +1775,12 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, st::searchedBarBg);
 			p.setFont(st::searchedBarFont);
 			p.setPen(st::searchedBarFg);
-			p.drawTextLeft(st::searchedBarPosition.x(), st::searchedBarPosition.y(), width(), text);
+			Ui::DrawTextLeft(
+				p,
+				st::searchedBarPosition.x(),
+				st::searchedBarPosition.y(),
+				width(),
+				text);
 			const auto moreFont = (_selectedMorePosts || _pressedMorePosts)
 				? st::searchedBarFont->underline()
 				: st::searchedBarFont;
@@ -1758,7 +1790,8 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 					_morePostsWidth = moreFont->width(text);
 				}
 				p.setFont(moreFont);
-				p.drawTextLeft(
+				Ui::DrawTextLeft(
+					p,
 					width() - st::searchedBarPosition.x() - _morePostsWidth,
 					st::searchedBarPosition.y(),
 					width(),
@@ -1830,7 +1863,12 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, st::searchedBarBg);
 			p.setFont(st::searchedBarFont);
 			p.setPen(st::searchedBarFg);
-			p.drawTextLeft(st::searchedBarPosition.x(), st::searchedBarPosition.y(), width(), text);
+			Ui::DrawTextLeft(
+				p,
+				st::searchedBarPosition.x(),
+				st::searchedBarPosition.y(),
+				width(),
+				text);
 			const auto filterOver = _selectedChatTypeFilter
 				|| _pressedChatTypeFilter;
 			const auto filterFont = filterOver
@@ -1845,7 +1883,8 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 					_chatTypeFilterWidth = filterFont->width(text);
 				}
 				p.setFont(filterFont);
-				p.drawTextLeft(
+				Ui::DrawTextLeft(
+					p,
 					(width()
 						- st::searchedBarPosition.x()
 						- _chatTypeFilterWidth),
@@ -1977,7 +2016,7 @@ Ui::VideoUserpic *InnerWidget::validateVideoUserpic(
 	)).first->second.get();
 }
 
-void InnerWidget::paintCollapsedRows(Painter &p, QRect clip) const {
+void InnerWidget::paintCollapsedRows(QPainter &p, QRect clip) const {
 	auto index = 0;
 	const auto rowHeight = st::dialogsImportantBarHeight;
 	for (const auto &row : _collapsedRows) {
@@ -1997,7 +2036,7 @@ void InnerWidget::paintCollapsedRows(Painter &p, QRect clip) const {
 }
 
 void InnerWidget::paintCollapsedRow(
-		Painter &p,
+		QPainter &p,
 		not_null<const CollapsedRow*> row,
 		bool selected) const {
 	Expects(row->folder != nullptr);
@@ -2045,7 +2084,7 @@ bool InnerWidget::isSearchResultActive(
 }
 
 void InnerWidget::paintPeerSearchResult(
-		Painter &p,
+		QPainter &p,
 		not_null<const PeerSearchResult*> result,
 		const Ui::PaintContext &context) {
 	QRect fullRect(0, 0, context.width, st::dialogsRowHeight);
@@ -2161,7 +2200,14 @@ void InnerWidget::paintPeerSearchResult(
 	}
 
 	p.setPen(context.active ? st::dialogsTextFgActive : st::dialogsNameFg);
-	result->name.drawElided(p, rectForName.left(), rectForName.top(), rectForName.width());
+	result->name.draw(
+		p,
+		{
+			.position = rectForName.topLeft(),
+			.availableWidth = rectForName.width(),
+			.paused = context.paused,
+			.elisionLines = 1,
+		});
 }
 
 QBrush InnerWidget::currentBg() const {
@@ -2172,7 +2218,7 @@ QBrush InnerWidget::currentBg() const {
 }
 
 void InnerWidget::paintSearchTags(
-		Painter &p,
+		QPainter &p,
 		const Ui::PaintContext &context) const {
 	Expects(_searchTags != nullptr);
 
@@ -2298,7 +2344,7 @@ void InnerWidget::performDrag() {
 	pixmap.setDevicePixelRatio(style::DevicePixelRatio());
 	pixmap.fill(Qt::transparent);
 	if (const auto draw = PaintUserpicCallback(history->peer, true)) {
-		auto p = Painter(&pixmap);
+		auto p = QPainter(&pixmap);
 		p.setOpacity(0.7);
 		const auto pos = (st.height - st.photoSize) / 2;
 		draw(p, pos, pos, st.height, st.photoSize);
@@ -3328,7 +3374,7 @@ void InnerWidget::setPressed(
 					}
 				}
 			}
-			const auto history = pressedTopicJump
+			const auto history = (pressed && pressedTopicJump)
 				? pressed->history()
 				: nullptr;
 			const auto item = history ? history->chatListMessage() : nullptr;
@@ -3915,7 +3961,7 @@ void InnerWidget::invalidateLoadedUserpics() {
 }
 
 void InnerWidget::paintCachedRowOverlays(
-		Painter &p,
+		QPainter &p,
 		not_null<Row*> row,
 		uint64 rowId,
 		const Ui::PaintContext &context) {
@@ -3960,7 +4006,7 @@ void InnerWidget::paintCachedRowOverlays(
 }
 
 void InnerWidget::paintAnimatedPreview(
-		Painter &p,
+		QPainter &p,
 		not_null<Ui::MessageView*> view,
 		CachedRow &cached,
 		const Ui::PaintContext &context) {
@@ -3978,8 +4024,7 @@ void InnerWidget::paintAnimatedPreview(
 	if (cached.bandDirty) {
 		cached.bandDirty = false;
 		cached.band.fill(st::dialogsBg->c);
-		auto q = Painter(&cached.band);
-		q.setInactive(p.inactive());
+		auto q = QPainter(&cached.band);
 		q.translate(-geometry.topLeft());
 		view->paint(q, geometry, context);
 	}
@@ -5347,7 +5392,7 @@ void InnerWidget::refreshEmpty() {
 		if ((!_searchLoading && !_searchWaiting) || !empty) {
 			_loadingAnimation.destroy();
 		} else if (!_loadingAnimation) {
-			_loadingAnimation = Ui::CreateLoadingDialogRowWidget(
+			_loadingAnimation = Ui::Skeleton::CreateDialogRowWidget(
 				this,
 				*_st,
 				2);
@@ -6657,6 +6702,9 @@ RowDescriptor InnerWidget::resolveChatPrevious(RowDescriptor from) const {
 }
 
 void InnerWidget::setupShortcuts() {
+	if (_controller->windowId().type == Window::SeparateType::News) {
+		return;
+	}
 	Shortcuts::Requests(
 	) | rpl::filter([=] {
 		return isActiveWindow()

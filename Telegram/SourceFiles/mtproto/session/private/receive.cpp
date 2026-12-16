@@ -29,6 +29,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <ksandbox.h>
 #include <zlib.h>
 
+#include <atomic>
+#include <optional>
+
 namespace MTP {
 namespace details {
 namespace {
@@ -37,7 +40,7 @@ constexpr auto kIntSize = static_cast<int>(sizeof(mtpPrime));
 constexpr auto kMaxMessageLength = 16 * 1024 * 1024;
 constexpr auto kFastRequestDuration = crl::time(500);
 
-auto SyncTimeRequestDuration = kFastRequestDuration;
+std::atomic<crl::time> SyncTimeRequestDuration = kFastRequestDuration;
 
 [[nodiscard]] QString LogIdsVector(const QVector<MTPlong> &ids) {
 	if (!ids.size()) return "[]";
@@ -46,6 +49,12 @@ auto SyncTimeRequestDuration = kFastRequestDuration;
 		idsStr += QString(", %2").arg(id.v);
 	}
 	return idsStr + "]";
+}
+
+[[nodiscard]] bool IsDestroyAuthKeyRequest(const SerializedRequest &request) {
+	const auto body = request->constData()
+		+ SerializedRequest::kMessageBodyPosition;
+	return (mtpTypeId(*body) == mtpc_destroy_auth_key);
 }
 
 } // namespace
@@ -324,6 +333,14 @@ SessionMessageHandler::HandleResult SessionMessageHandler::handleOneReceived(
 
 	case mtpc_pong:
 		return handlePong(from, end, msgId, info);
+
+	case mtpc_destroy_auth_key_ok:
+	case mtpc_destroy_auth_key_none:
+	case mtpc_destroy_auth_key_fail:
+		if (const auto result = handleDestroyAuthKeyAnswer(from, end, info)) {
+			return *result;
+		}
+		break;
 
 	}
 
@@ -937,6 +954,60 @@ SessionMessageHandler::HandleResult SessionMessageHandler::handleUpdates(
 	}
 
 	return HandleResult::Success;
+}
+
+std::optional<SessionMessageHandler::HandleResult> SessionMessageHandler::handleDestroyAuthKeyAnswer(
+		const mtpPrime *from,
+		const mtpPrime *end,
+		OuterInfo info) {
+	if (!_owner->_delegate->isKeysDestroyer()
+		|| info.badTime
+		|| (end - from) != 1) {
+		return std::nullopt;
+	}
+	auto sentMsgId = mtpMsgId();
+	auto requestId = mtpRequestId();
+	{
+		QReadLocker locker(_owner->_sessionState.data->haveSentMutex());
+		for (const auto &[id, request] : _owner->_sessionState.data->haveSentMap()) {
+			if (IsDestroyAuthKeyRequest(request)) {
+				sentMsgId = id;
+				requestId = request->requestId;
+				break;
+			}
+		}
+	}
+	if (!requestId) {
+		QReadLocker locker(_owner->_sessionState.data->toSendMutex());
+		const auto &toSend = _owner->_sessionState.data->toSendMap();
+		for (const auto &[id, resendingId] : _owner->_requestState.resendingIds) {
+			const auto i = toSend.find(resendingId);
+			if (i != toSend.cend() && IsDestroyAuthKeyRequest(i->second)) {
+				sentMsgId = id;
+				requestId = resendingId;
+				break;
+			}
+		}
+	}
+	if (!requestId) {
+		return std::nullopt;
+	}
+	requestsAcked(QVector<MTPlong>(1, MTP_long(sentMsgId)), true);
+	queueResponse(mtpBuffer(1, *from), info.outerMsgId, requestId);
+	_owner->_authState.destroyAnswerQueued = true;
+	return HandleResult::Success;
+}
+
+void SessionMessageHandler::queueResponse(
+		mtpBuffer &&reply,
+		mtpMsgId outerMsgId,
+		mtpRequestId requestId) {
+	QWriteLocker locker(_owner->_sessionState.data->haveReceivedMutex());
+	_owner->_sessionState.data->haveReceivedMessages().push_back({
+		.reply = std::move(reply),
+		.outerMsgId = outerMsgId,
+		.requestId = requestId,
+	});
 }
 
 mtpBuffer SessionMessageHandler::ungzip(const mtpPrime *from, const mtpPrime *end) const {

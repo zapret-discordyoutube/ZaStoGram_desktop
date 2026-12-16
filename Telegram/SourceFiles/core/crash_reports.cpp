@@ -13,10 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/launcher.h"
 #include "core/zsg_diag.h"
 
-#include <iterator>
 #include <signal.h>
-#include <new>
-#include <mutex>
 
 #ifndef TDESKTOP_DISABLE_CRASH_REPORTS
 #ifdef Q_OS_WIN

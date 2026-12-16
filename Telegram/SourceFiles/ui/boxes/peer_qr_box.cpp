@@ -320,7 +320,7 @@ void AboutAction::handleKeyPress(not_null<QKeyEvent*> e) {
 }
 
 void AboutAction::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	const auto selected = isSelected();
 	if (selected && _st.itemBgOver->c.alpha() < 255) {
 		p.fillRect(0, 0, width(), _height, _st.itemBg);
@@ -339,7 +339,8 @@ void AboutAction::paintEvent(QPaintEvent *e) {
 	const auto &font = _st.itemStyle.font;
 	p.setFont(font);
 	p.setPen(selected ? _st.itemFgOver : _st.itemFg);
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		padding.left(),
 		padding.top(),
 		width(),
@@ -347,7 +348,8 @@ void AboutAction::paintEvent(QPaintEvent *e) {
 	const auto &aboutFont = st::peerQrMenuAboutFont;
 	p.setFont(aboutFont);
 	p.setPen(selected ? _st.itemFgShortcutOver : _st.itemFgShortcut);
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		padding.left(),
 		padding.top() + font->height,
 		width(),

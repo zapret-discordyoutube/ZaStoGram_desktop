@@ -40,14 +40,7 @@ constexpr auto kAbsoluteExpiresThreshold = TimeId(1'000'000'000);
 } // namespace
 
 bool StreamMayConnect() {
-	const auto &proxy = Core::App().settings().proxy();
-	if (!proxy.isEnabled()) {
-		return true;
-	}
-	// Any other proxy carries MTProto only, the stream would go around it.
-	const auto type = proxy.selected().type;
-	return (type == MTP::ProxyData::Type::Socks5)
-		|| (type == MTP::ProxyData::Type::Http);
+	return !Core::App().settings().proxy().isMtprotoOnly();
 }
 
 Stream::Stream(not_null<Api*> api, Fn<void(StreamRefresh)> refresh)
