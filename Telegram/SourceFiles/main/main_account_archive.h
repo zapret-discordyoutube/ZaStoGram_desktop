@@ -17,8 +17,11 @@ class Session;
 // banned, frozen or terminated). Desktop keeps no message database on disk,
 // so the copy is written from what the session holds in memory right now:
 // the chat list, the loaded history, links and the downloaded files.
-// A "live" mirror of the same data is refreshed in the background, so the
-// copy exists even when the account is lost while the app is closed.
+// A "live" copy of the same data (without files) grows in the background
+// every 10 minutes: one folder per account, new messages merged into the saved
+// ones, chats that left the list kept and marked, the archived chats loaded
+// for it, so the copy exists even when the account is lost while the app is
+// closed. A manual copy replaces the previous manual one.
 namespace AccountArchive {
 
 enum class Reason {

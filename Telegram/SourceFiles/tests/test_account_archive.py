@@ -106,3 +106,33 @@ if __name__ == "__main__":
     for name, value in list(globals().items()):
         if name.startswith("test_") and callable(value):
             value()
+
+
+def test_live_copy_grows_instead_of_being_replaced():
+    archive = ARCHIVE.read_text(encoding="utf-8")
+
+    # The live copy is merged into what earlier passes saved (owner decision
+    # 2026-12-17): messages deleted in Telegram stay, unchanged chats are skipped.
+    live = body_after(ARCHIVE, "[[nodiscard]] QString WriteLive(")
+    assert "ReadJson(path)" in live
+    assert "LiveSignatures" in live
+    assert "removeRecursively" not in live
+    assert "info.listed = false;" in live
+    assert "meta.listComplete" in live
+
+    write_all = body_after(ARCHIVE, "[[nodiscard]] QString WriteAll(")
+    assert "WriteLive(meta" in write_all
+
+
+def test_live_pass_loads_the_archive_and_lists_every_chat():
+    archive = ARCHIVE.read_text(encoding="utf-8")
+
+    tick = body_after(ARCHIVE, "void LiveTick(")
+    assert "LoadArchiveThen(" in tick
+    load = body_after(ARCHIVE, "void LoadArchiveThen(")
+    assert "requestDialogs(archive)" in load
+    assert "kArchiveTries" in archive
+
+    index = body_after(ARCHIVE, "void WriteIndex(")
+    assert "links.html" in index
+    assert "tgId" in index
