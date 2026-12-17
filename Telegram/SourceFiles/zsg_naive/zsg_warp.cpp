@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "core/core_settings_proxy.h"
+#include "core/zsg_mirrors.h"
 #include "logs.h"
 #include "settings.h"
 #include "zsg_naive/zsg_naive_api.h"
@@ -25,6 +27,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
+#include <QtNetwork/QSslCertificate>
+#include <QtNetwork/QSslConfiguration>
+#include <QtNetwork/QSslError>
 
 #include <atomic>
 
@@ -48,8 +53,47 @@ void FileLine(const QString &text) {
 
 #define WLOG(msg) do { LOG(msg); FileLine(QString::fromUtf8 msg); } while (false)
 
-constexpr auto kRegisterUrl = "https://api.cloudflareclient.com/v0a2158/reg";
-constexpr auto kMasqueApiUrl = "https://api.cloudflareclient.com/v0a4471/reg";
+// API paths, relative to a route's base (the API itself or the relay).
+constexpr auto kRegisterPath = "v0a2158/reg";
+constexpr auto kMasqueApiPath = "v0a4471/reg";
+constexpr auto kApiBase = "https://api.cloudflareclient.com/";
+
+// ZaStoGram's relay of these two API calls (CT 204, snippets/zsg-warp-relay.conf): many Russian providers drop
+// api.cloudflareclient.com by name, so without a VPN the account was never registered (tester report 2026-12-17).
+// By bare IP the TLS handshake carries no name at all; the relay answers with a wildcard certificate of one of
+// the zones below, checked like any other (chain + name), only the name is not the address we dialled.
+constexpr auto kRelayIp = "45.137.213.181";
+constexpr auto kRelayPath = "/_zsg/warp/";
+constexpr auto kRelayNameTries = 3;
+
+[[nodiscard]] const QStringList &RelayZones() {
+	static const auto result = QStringList{
+		u"osjcpjzipyb.click"_q,
+		u"fuckingspeedtest.com"_q,
+		u"zapret.moe"_q,
+	};
+	return result;
+}
+
+// Mirror names of the zapret-links registry (any of them carries the relay); the live ones the app has learnt
+// for updates (Core::ZsgMirrors) are added, then a few are picked at random.
+[[nodiscard]] const QStringList &RelayNames() {
+	static const auto result = QStringList{
+		u"vtfoqeedtq.osjcpjzipyb.click"_q,
+		u"tficguhwsu.osjcpjzipyb.click"_q,
+		u"vaavlvfila.fuckingspeedtest.com"_q,
+		u"mjzbydgnae.fuckingspeedtest.com"_q,
+		u"saixydfoqd.fuckingspeedtest.com"_q,
+		u"fyqsaekyek.fuckingspeedtest.com"_q,
+		u"pgxbleqsom.fuckingspeedtest.com"_q,
+		u"msfyrlxhog.zapret.moe"_q,
+		u"oiwvldrhch.zapret.moe"_q,
+		u"rbuospdqoh.zapret.moe"_q,
+		u"sebbixcxvm.zapret.moe"_q,
+		u"fmsitbedbv.zapret.moe"_q,
+	};
+	return result;
+}
 
 struct Account {
 	QString privateKey;
@@ -94,6 +138,7 @@ struct State {
 	std::unique_ptr<QNetworkAccessManager> network;
 	std::unique_ptr<QTimer> timer;
 	bool registering = false;
+	QString apiRoute;           // the way to the registration API that answered last (tried first next time)
 	int lastState = -1;
 	int polls = 0;
 	int registrations = 0; // accounts created since the last UP
@@ -220,6 +265,156 @@ void StopEngine() {
 
 void StartEngine();
 
+// One way to Cloudflare's registration API (see kRelayIp).
+struct ApiRoute {
+	QString label;                      // for warp_log.txt and to remember the route that worked
+	QString base;                       // the API path is appended to it
+	std::optional<QNetworkProxy> proxy; // none: straight from this machine
+	bool bareIp = false;                // the relay by address: the certificate names a relay zone, not the address
+};
+
+struct ApiAnswer {
+	bool ok = false;
+	QByteArray body;
+	QString error;
+};
+
+[[nodiscard]] bool CertCoversRelayZone(const QSslCertificate &cert) {
+	for (const auto &name : cert.subjectAlternativeNames().values(QSsl::DnsEntry)) {
+		for (const auto &zone : RelayZones()) {
+			if (name.compare(u"*."_q + zone, Qt::CaseInsensitive) == 0) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// Directly; through the user's own SOCKS5/HTTP proxy; through the WARP tunnel once it is up; through the relay by
+// bare IP; through the relay on a few random mirror names. The route that answered last time goes first.
+[[nodiscard]] std::vector<ApiRoute> ApiRoutes() {
+	auto result = std::vector<ApiRoute>();
+	const auto api = QString::fromLatin1(kApiBase);
+	result.push_back({ u"direct"_q, api, std::nullopt });
+	const auto &settings = Core::App().settings().proxy();
+	if (settings.isEnabled()) {
+		const auto selected = settings.selected();
+		const auto socks = (selected.type == MTP::ProxyData::Type::Socks5);
+		if ((socks || selected.type == MTP::ProxyData::Type::Http)
+			&& !selected.host.isEmpty()
+			&& selected.port) {
+			result.push_back({ u"proxy"_q, api, QNetworkProxy(
+				socks ? QNetworkProxy::Socks5Proxy : QNetworkProxy::HttpProxy,
+				selected.host,
+				quint16(selected.port),
+				selected.user,
+				selected.password) });
+		}
+	}
+	if (const auto entry = EntryProxy()) {
+		auto tunnel = *entry;
+		tunnel.setCapabilities(QNetworkProxy::HostNameLookupCapability
+			| QNetworkProxy::TunnelingCapability);
+		result.push_back({ u"tunnel"_q, api, tunnel });
+	}
+	result.push_back({
+		u"relay ip"_q,
+		u"https://"_q + QString::fromLatin1(kRelayIp) + QString::fromLatin1(kRelayPath),
+		std::nullopt,
+		true,
+	});
+	auto names = RelayNames();
+	for (const auto &host : Core::ZsgMirrors::Hosts()) {
+		if (!names.contains(host) && host != u"git.zapret.moe"_q) {
+			names.push_back(host);
+		}
+	}
+	for (auto i = 0; i != kRelayNameTries && !names.isEmpty(); ++i) {
+		const auto name = names.takeAt(QRandomGenerator::global()->bounded(int(names.size())));
+		result.push_back({
+			u"relay "_q + name,
+			u"https://"_q + name + QString::fromLatin1(kRelayPath),
+			std::nullopt,
+		});
+	}
+	const auto &remembered = Data().apiRoute;
+	const auto i = ranges::find(result, remembered, &ApiRoute::label);
+	if (i != result.end() && i != result.begin()) {
+		std::rotate(result.begin(), i, i + 1);
+	} else if (i == result.end() && remembered.startsWith(u"relay "_q) && remembered != u"relay ip"_q) {
+		// A mirror name that worked last time, though not drawn now.
+		const auto name = remembered.mid(6);
+		result.insert(result.begin(), {
+			remembered,
+			u"https://"_q + name + QString::fromLatin1(kRelayPath),
+			std::nullopt,
+		});
+	}
+	return result;
+}
+
+// One call of the registration API, over the routes in turn until one answers with a 2xx.
+void ApiCall(
+		QByteArray method,
+		QString path,
+		QByteArray userAgent,
+		QByteArray clientVersion,
+		QByteArray bearer,
+		QByteArray body,
+		Fn<void(ApiAnswer)> done,
+		std::shared_ptr<std::vector<ApiRoute>> routes = nullptr,
+		int index = 0) {
+	if (!routes) {
+		routes = std::make_shared<std::vector<ApiRoute>>(ApiRoutes());
+	}
+	if (index >= int(routes->size())) {
+		done({ .error = u"no route reached the API"_q });
+		return;
+	}
+	const auto route = (*routes)[index];
+	const auto manager = new QNetworkAccessManager();
+	manager->setProxy(route.proxy.value_or(QNetworkProxy(QNetworkProxy::NoProxy)));
+	auto request = QNetworkRequest(QUrl(route.base + path));
+	request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_q);
+	request.setRawHeader("User-Agent", userAgent);
+	request.setRawHeader("CF-Client-Version", clientVersion);
+	if (!bearer.isEmpty()) {
+		request.setRawHeader("Authorization", "Bearer " + bearer);
+	}
+	request.setTransferTimeout(15000);
+	const auto reply = manager->sendCustomRequest(request, method, body);
+	if (route.bareIp) {
+		QObject::connect(reply, &QNetworkReply::sslErrors, [=](const QList<QSslError> &errors) {
+			for (const auto &error : errors) {
+				if (error.error() != QSslError::HostNameMismatch) {
+					return;
+				}
+			}
+			if (CertCoversRelayZone(reply->sslConfiguration().peerCertificate())) {
+				reply->ignoreSslErrors(errors);
+			}
+		});
+	}
+	QObject::connect(reply, &QNetworkReply::finished, [=] {
+		const auto ok = (reply->error() == QNetworkReply::NoError);
+		const auto bytes = reply->readAll();
+		const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const auto error = reply->errorString();
+		reply->deleteLater();
+		manager->deleteLater();
+		WLOG(("WARP: API %1 %2 via %3: %4 (HTTP %5, %6 bytes)."
+			).arg(QString::fromLatin1(method), path, route.label, ok ? u"ok"_q : error
+			).arg(status
+			).arg(bytes.size()));
+		if (ok) {
+			Data().apiRoute = route.label;
+			done({ .ok = true, .body = bytes });
+		} else {
+			ApiCall(method, path, userAgent, clientVersion, bearer, body, done, routes, index + 1);
+		}
+	});
+}
+
 // The MASQUE account: a throwaway device (like the WireGuard one) that is then enrolled with an ECDSA key
 // (PATCH with the device token). Done once; the account is kept in tdata/zsg/warp.json.
 void EnrollMasque() {
@@ -242,28 +437,8 @@ void EnrollMasque() {
 	}
 	data.enrolling = true;
 	data.lastEnrollTry = QDateTime::currentMSecsSinceEpoch();
-	if (!data.network) {
-		data.network = std::make_unique<QNetworkAccessManager>();
-	}
-	// Directly while the tunnel is not up; through the tunnel once it is (the provider drops this API by name on some
-	// networks, a tunnel that is up reaches it from inside Cloudflare).
-	if (const auto entry = Zsg::Warp::EntryProxy()) {
-		auto proxy = *entry;
-		proxy.setCapabilities(QNetworkProxy::HostNameLookupCapability
-			| QNetworkProxy::TunnelingCapability);
-		data.network->setProxy(proxy);
-	} else {
-		data.network->setProxy(QNetworkProxy::NoProxy);
-	}
-	const auto url = QString::fromLatin1(kMasqueApiUrl);
-	const auto prepare = [&](const QUrl &where) {
-		auto request = QNetworkRequest(where);
-		request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_q);
-		request.setHeader(QNetworkRequest::UserAgentHeader, u"WARP for Android"_q);
-		request.setRawHeader("CF-Client-Version", "a-6.35-4471");
-		request.setTransferTimeout(20000);
-		return request;
-	};
+	// The routes (ApiRoutes): directly, the user's proxy, the tunnel once it is up (it reaches the API from inside
+	// Cloudflare), then ZaStoGram's relay.
 	auto body = QJsonObject();
 	body.insert(u"key"_q, QString::fromLatin1(wgPub));
 	body.insert(u"install_id"_q, QString());
@@ -275,22 +450,23 @@ void EnrollMasque() {
 	body.insert(u"key_type"_q, u"curve25519"_q);
 	body.insert(u"tunnel_type"_q, u"wireguard"_q);
 	body.insert(u"locale"_q, u"en-US"_q);
-	const auto first = data.network->post(
-		prepare(QUrl(url)),
-		QJsonDocument(body).toJson(QJsonDocument::Compact));
 	const auto privateKey = QString::fromLatin1(masquePriv);
 	const auto publicKey = QString::fromLatin1(masquePub);
-	QObject::connect(first, &QNetworkReply::finished, [=] {
+	ApiCall(
+		"POST",
+		QString::fromLatin1(kMasqueApiPath),
+		"WARP for Android",
+		"a-6.35-4471",
+		QByteArray(),
+		QJsonDocument(body).toJson(QJsonDocument::Compact),
+		[=](ApiAnswer first) {
 		auto &data = Data();
-		const auto ok = (first->error() == QNetworkReply::NoError);
-		const auto bytes = first->readAll();
-		first->deleteLater();
-		const auto device = QJsonDocument::fromJson(bytes).object();
+		const auto device = QJsonDocument::fromJson(first.body).object();
 		const auto id = device.value(u"id"_q).toString();
 		const auto token = device.value(u"token"_q).toString();
-		if (!ok || id.isEmpty() || token.isEmpty()) {
+		if (!first.ok || id.isEmpty() || token.isEmpty()) {
 			data.enrolling = false;
-			WLOG(("WARP: MASQUE device registration failed (%1).").arg(first->errorString()));
+			WLOG(("WARP: MASQUE device registration failed (%1).").arg(first.ok ? u"incomplete answer"_q : first.error));
 			return;
 		}
 		auto patch = QJsonObject();
@@ -298,27 +474,21 @@ void EnrollMasque() {
 		patch.insert(u"key_type"_q, u"secp256r1"_q);
 		patch.insert(u"tunnel_type"_q, u"masque"_q);
 		patch.insert(u"name"_q, u"PC"_q);
-		auto request = QNetworkRequest(QUrl(QString::fromLatin1(kMasqueApiUrl) + '/' + id));
-		request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_q);
-		request.setHeader(QNetworkRequest::UserAgentHeader, u"WARP for Android"_q);
-		request.setRawHeader("CF-Client-Version", "a-6.35-4471");
-		request.setRawHeader("Authorization", ("Bearer " + token).toUtf8());
-		request.setTransferTimeout(20000);
-		const auto second = data.network->sendCustomRequest(
-			request,
+		ApiCall(
 			"PATCH",
-			QJsonDocument(patch).toJson(QJsonDocument::Compact));
-		QObject::connect(second, &QNetworkReply::finished, [=] {
+			QString::fromLatin1(kMasqueApiPath) + '/' + id,
+			"WARP for Android",
+			"a-6.35-4471",
+			token.toUtf8(),
+			QJsonDocument(patch).toJson(QJsonDocument::Compact),
+			[=](ApiAnswer second) {
 			auto &data = Data();
 			data.enrolling = false;
-			const auto ok = (second->error() == QNetworkReply::NoError);
-			const auto bytes = second->readAll();
-			second->deleteLater();
-			if (!ok) {
-				WLOG(("WARP: MASQUE enrollment failed (%1).").arg(second->errorString()));
+			if (!second.ok) {
+				WLOG(("WARP: MASQUE enrollment failed (%1).").arg(second.error));
 				return;
 			}
-			const auto config = QJsonDocument::fromJson(bytes).object()
+			const auto config = QJsonDocument::fromJson(second.body).object()
 				.value(u"config"_q).toObject();
 			const auto peers = config.value(u"peers"_q).toArray();
 			const auto key = peers.isEmpty()
@@ -364,16 +534,6 @@ void Register() {
 	}
 	data.registering = true;
 	++data.registrations;
-	if (!data.network) {
-		data.network = std::make_unique<QNetworkAccessManager>();
-		// Registration goes out directly: the entry hop does not exist yet.
-		data.network->setProxy(QNetworkProxy::NoProxy);
-	}
-	auto request = QNetworkRequest(QUrl(QString::fromLatin1(kRegisterUrl)));
-	request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_q);
-	request.setHeader(QNetworkRequest::UserAgentHeader, u"okhttp/3.12.1"_q);
-	request.setRawHeader("CF-Client-Version", "a-6.3-2158");
-	request.setTransferTimeout(20000);
 	auto body = QJsonObject();
 	body.insert(u"key"_q, QString::fromLatin1(pub));
 	body.insert(u"install_id"_q, QString());
@@ -382,19 +542,22 @@ void Register() {
 	body.insert(u"model"_q, u"PC"_q);
 	body.insert(u"type"_q, u"Android"_q);
 	body.insert(u"locale"_q, u"en_US"_q);
-	const auto reply = data.network->post(
-		request,
-		QJsonDocument(body).toJson(QJsonDocument::Compact));
 	const auto privateKey = QString::fromLatin1(priv);
 	const auto publicKey = QString::fromLatin1(pub);
-	QObject::connect(reply, &QNetworkReply::finished, [=] {
+	// The entry hop does not exist yet: directly, the user's proxy, then ZaStoGram's relay (ApiRoutes).
+	ApiCall(
+		"POST",
+		QString::fromLatin1(kRegisterPath),
+		"okhttp/3.12.1",
+		"a-6.3-2158",
+		QByteArray(),
+		QJsonDocument(body).toJson(QJsonDocument::Compact),
+		[=](ApiAnswer answer) {
 		auto &data = Data();
 		data.registering = false;
-		const auto ok = (reply->error() == QNetworkReply::NoError);
-		const auto bytes = reply->readAll();
-		WLOG(("WARP: registration %1 (%2 bytes).").arg(ok ? u"answered"_q : reply->errorString()).arg(bytes.size()));
-		reply->deleteLater();
-		if (!ok) {
+		const auto bytes = answer.body;
+		WLOG(("WARP: registration %1 (%2 bytes).").arg(answer.ok ? u"answered"_q : answer.error).arg(bytes.size()));
+		if (!answer.ok) {
 			return;
 		}
 		const auto root = QJsonDocument::fromJson(bytes).object();
