@@ -1361,6 +1361,38 @@ void SetDefaultStatus(
 	}
 }
 
+// ZaStoGram: the "Check for updates" button always answers (tester report 2026-12-17: "I press it and nothing
+// happens"): besides the status line under the toggle, a toast says what the check found.
+void ZsgManualUpdateCheck(base::weak_ptr<Window::SessionController> weak) {
+	Core::UpdateChecker checker;
+	const auto toast = [=](const QString &text) {
+		if (const auto strong = weak.get()) {
+			strong->window().showToast(text);
+		}
+	};
+	if (checker.state() == Core::UpdateChecker::State::Download) {
+		toast(u"Обновление уже загружается…"_q);
+		return;
+	} else if (checker.state() == Core::UpdateChecker::State::Ready) {
+		toast(u"Обновление загружено: нажмите «Перезапустить и обновить»."_q);
+	}
+	static auto lifetime = rpl::lifetime();
+	lifetime.destroy();
+	rpl::merge(
+		checker.isLatest() | rpl::map([] { return 0; }),
+		checker.failed() | rpl::map([] { return 1; }),
+		checker.progress() | rpl::map([](auto&&) { return 2; })
+	) | rpl::take(1) | rpl::on_next([=](int result) {
+		toast((result == 0)
+			? u"У вас последняя версия."_q
+			: (result == 1)
+			? u"Не удалось проверить обновления: серверы обновлений и канал @zastogram недоступны. Попробуйте позже или включите прокси."_q
+			: u"Найдена новая версия, загружаю…"_q);
+	}, lifetime);
+	toast(u"Проверяю обновления…"_q);
+	checker.checkNow();
+}
+
 void SubscribeToUpdateChecker(
 		const Core::UpdateChecker &checker,
 		not_null<Ui::SlideWrap<Ui::VerticalLayout>*> options,
@@ -1470,10 +1502,10 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 			.id = u"advanced/check_update"_q,
 			.title = tr::lng_settings_check_now(),
 			.st = &st::settingsButtonNoIcon,
-			.onClick = [] {
-				Core::UpdateChecker checker;
-				cSetLastUpdateCheck(0);
-				checker.start();
+			.onClick = [weak = builder.controller()
+				? base::make_weak(builder.controller())
+				: base::weak_ptr<Window::SessionController>()] {
+				ZsgManualUpdateCheck(weak);
 			},
 			.keywords = { u"check"_q, u"update"_q, u"version"_q },
 		});
@@ -1785,10 +1817,7 @@ void SetupUpdate(not_null<Ui::VerticalLayout*> container) {
 	SetDefaultStatus(checker, texts, downloading, update, version);
 
 	check->addClickHandler([] {
-		Core::UpdateChecker checker;
-
-		cSetLastUpdateCheck(0);
-		checker.start();
+		ZsgManualUpdateCheck(base::weak_ptr<Window::SessionController>());
 	});
 	update->addClickHandler([] {
 		if (!Core::UpdaterDisabled()) {

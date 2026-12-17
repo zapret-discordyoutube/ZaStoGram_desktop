@@ -40,6 +40,9 @@ public:
 	void start(bool forceWait = false);
 	void stop();
 	void test();
+	// ZaStoGram: the "Check for updates" button: always ends with an event
+	// (checking / isLatest / failed / progress / ready).
+	void checkNow();
 
 	void setMtproto(base::weak_ptr<Main::Session> session);
 
