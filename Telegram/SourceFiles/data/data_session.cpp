@@ -7,6 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_session.h"
 
+#include "settings.h" // cWorkingDir (ZaStoGram local pins)
+
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+
 #include "api/api_bot.h"
 #include "api/api_chat_participants.h"
 #include "api/api_premium.h"
@@ -2893,6 +2898,13 @@ void Session::setPinnedFromEntryList(Dialogs::Key key, bool pinned) {
 	Expects(key.entry()->folderKnown());
 
 	const auto list = chatsListFor(key.entry())->pinned();
+	if (!pinned) {
+		// ZaStoGram: a pin kept on this device stays when the server's dialog
+		// says "not pinned" (the server refused it over the limit).
+		if (const auto history = key.history(); history && zsgLocalPin(history)) {
+			pinned = true;
+		}
+	}
 	if (pinned) {
 		list->addPinned(key);
 	} else {
@@ -2923,7 +2935,74 @@ void Session::applyPinnedChats(
 		});
 	}
 	chatsList(folder)->pinned()->applyList(this, list);
+	zsgApplyLocalPins(folder);
 	notifyPinnedDialogsOrderUpdated();
+}
+
+namespace {
+
+[[nodiscard]] QString ZsgLocalPinsPath(not_null<Main::Session*> session) {
+	return cWorkingDir()
+		+ u"tdata/zsg/local_pins_%1.txt"_q.arg(session->userId().bare);
+}
+
+} // namespace
+
+void Session::zsgLoadLocalPins() const {
+	if (_zsgLocalPinsLoaded) {
+		return;
+	}
+	_zsgLocalPinsLoaded = true;
+	auto file = QFile(ZsgLocalPinsPath(_session));
+	if (!file.open(QIODevice::ReadOnly)) {
+		return;
+	}
+	const auto lines = QString::fromUtf8(file.read(64 * 1024)).split(
+		'\n',
+		Qt::SkipEmptyParts);
+	for (const auto &line : lines) {
+		auto ok = false;
+		const auto value = line.trimmed().toULongLong(&ok);
+		if (ok && value) {
+			_zsgLocalPins.emplace(DeserializePeerId(value));
+		}
+	}
+}
+
+bool Session::zsgLocalPin(not_null<History*> history) const {
+	zsgLoadLocalPins();
+	return _zsgLocalPins.contains(history->peer->id);
+}
+
+void Session::zsgSetLocalPin(not_null<History*> history, bool pinned) {
+	zsgLoadLocalPins();
+	const auto id = history->peer->id;
+	const auto changed = pinned
+		? _zsgLocalPins.emplace(id).second
+		: _zsgLocalPins.remove(id);
+	if (!changed) {
+		return;
+	}
+	QDir().mkpath(cWorkingDir() + u"tdata/zsg"_q);
+	auto file = QFile(ZsgLocalPinsPath(_session));
+	if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		for (const auto &peerId : _zsgLocalPins) {
+			file.write(QByteArray::number(SerializePeerId(peerId)) + '\n');
+		}
+	}
+}
+
+void Session::zsgApplyLocalPins(Data::Folder *folder) {
+	zsgLoadLocalPins();
+	for (const auto &peerId : _zsgLocalPins) {
+		const auto history = historyLoaded(peerId);
+		if (history
+			&& history->folderKnown()
+			&& history->folder() == folder
+			&& !history->isPinnedDialog(FilterId())) {
+			chatsList(folder)->pinned()->addPinned(Dialogs::Key(history));
+		}
+	}
 }
 
 void Session::applyPinnedTopics(
@@ -3038,11 +3117,13 @@ bool Session::pinnedCanPin(
 		|| (i->always().size() < pinnedChatsLimit(filterId));
 }
 
-int Session::pinnedChatsLimit(Data::Folder *folder) const {
-	const auto limits = Data::PremiumLimits(_session);
-	return folder
-		? limits.dialogsFolderPinnedCurrent()
-		: limits.dialogsPinnedCurrent();
+// ZaStoGram: no client-side limit for pinned chats in the main list and the
+// archive (tester request 2026-12-17); a pin the server refuses stays on this
+// device (zsgSetLocalPin).
+constexpr auto kZsgPinnedChatsLimit = 1000;
+
+int Session::pinnedChatsLimit(Data::Folder *) const {
+	return kZsgPinnedChatsLimit;
 }
 
 int Session::pinnedChatsLimit(FilterId filterId) const {
@@ -3064,17 +3145,11 @@ int Session::pinnedChatsLimit(not_null<Data::SavedMessages*> saved) const {
 }
 
 rpl::producer<int> Session::maxPinnedChatsLimitValue(
-		Data::Folder *folder) const {
-	// Premium limit from appconfig.
-	// We always use premium limit in the MainList limit producer,
-	// because it slices the list to that limit. We don't want to slice
-	// premium-ly added chats from the pinned list because of sync issues.
-	return _session->appConfig().value(
-	) | rpl::map([folder, limits = Data::PremiumLimits(_session)] {
-		return folder
-			? limits.dialogsFolderPinnedPremium()
-			: limits.dialogsPinnedPremium();
-	});
+		Data::Folder *) const {
+	// ZaStoGram: the MainList slices its pinned list to this value, so it is
+	// the same no-limit value as pinnedChatsLimit (pins over Telegram's limit
+	// are kept on this device).
+	return rpl::single(kZsgPinnedChatsLimit);
 }
 
 rpl::producer<int> Session::maxPinnedChatsLimitValue(

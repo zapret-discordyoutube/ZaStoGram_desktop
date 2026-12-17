@@ -582,6 +582,11 @@ public:
 		not_null<SavedMessages*> saved) const;
 	void setChatPinned(Dialogs::Key key, FilterId filterId, bool pinned);
 	void setPinnedFromEntryList(Dialogs::Key key, bool pinned);
+	// ZaStoGram: pins over Telegram's limit that the server refused, kept on
+	// this device (tdata/zsg/local_pins_<user>.txt) and put back after every
+	// reload of the server's pinned list.
+	void zsgSetLocalPin(not_null<History*> history, bool pinned);
+	[[nodiscard]] bool zsgLocalPin(not_null<History*> history) const;
 	void clearPinnedChats(Folder *folder);
 	void applyPinnedChats(
 		Folder *folder,
@@ -1064,6 +1069,11 @@ public:
 	[[nodiscard]] HistoryItem *messageWithPeer(PeerId id) const;
 
 private:
+	void zsgLoadLocalPins() const;
+	void zsgApplyLocalPins(Data::Folder *folder);
+	mutable base::flat_set<PeerId> _zsgLocalPins;
+	mutable bool _zsgLocalPinsLoaded = false;
+
 	using Messages = std::unordered_map<MsgId, not_null<HistoryItem*>>;
 
 	struct NextToUpgradeGift {

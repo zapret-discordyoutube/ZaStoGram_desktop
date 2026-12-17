@@ -455,6 +455,9 @@ void TogglePinnedThread(
 
 	owner->setChatPinned(entry, FilterId(), isPinned);
 	if (const auto history = entry->asHistory()) {
+		if (!isPinned) {
+			owner->zsgSetLocalPin(history, false);
+		}
 		const auto flags = isPinned
 			? MTPmessages_ToggleDialogPin::Flag::f_pinned
 			: MTPmessages_ToggleDialogPin::Flag(0);
@@ -466,9 +469,29 @@ void TogglePinnedThread(
 			MTP_flags(flags),
 			peer
 		)).done([=] {
+			LOG(("ZaStoGram pins: toggleDialogPin %1 accepted."
+				).arg(isPinned ? u"pin"_q : u"unpin"_q));
+			if (isPinned) {
+				owner->zsgSetLocalPin(history, false);
+			}
 			owner->notifyPinnedDialogsOrderUpdated();
 			if (onToggled) {
 				onToggled();
+			}
+		}).fail([=, weak = base::make_weak(controller)](
+				const MTP::Error &error) {
+			// ZaStoGram: what the server says is logged (the "unlimited pins"
+			// question of 2026-12-17); a pin refused over the limit stays
+			// pinned on this device.
+			LOG(("ZaStoGram pins: toggleDialogPin %1 refused: %2."
+				).arg(isPinned ? u"pin"_q : u"unpin"_q
+				).arg(error.type()));
+			if (isPinned && error.type().startsWith(u"PINNED_"_q)) {
+				owner->zsgSetLocalPin(history, true);
+				if (const auto strong = weak.get()) {
+					strong->showToast(u"Закреплено только на этом устройстве: "
+						"сервер Telegram не даёт закрепить больше чатов (%1)."_q.arg(error.type()));
+				}
 			}
 		}).send();
 		if (isPinned) {
