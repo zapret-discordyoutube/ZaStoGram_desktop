@@ -38,6 +38,8 @@ public:
 		Fn<bool()> paused);
 
 	void fitWidthToSections() override;
+	// ZaStoGram: the width of the strip; tabs narrower than it are spread over it.
+	void setFillWidth(int width);
 	void setUnreadCount(int index, int unreadCount, bool muted);
 	void setTabsMode(ChatsFiltersTabsMode mode);
 	struct SectionIcon {
@@ -108,6 +110,7 @@ private:
 	int _cachedBadgeHeight = 0;
 	int _lockedFrom = 0;
 	int _lockedFromX = 0;
+	int _fillWidth = 0;
 	bool _lockedPressed = false;
 	std::optional<Ui::RoundRect> _bar;
 	std::optional<Ui::RoundRect> _barActive;

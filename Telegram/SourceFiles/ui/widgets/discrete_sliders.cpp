@@ -368,6 +368,14 @@ std::vector<float64> SettingsSlider::countSectionsWidths(int newWidth) const {
 			++currentWidth;
 			return true;
 		});
+		if (_stretchSections && _st.strictSkip) {
+			const auto extra = sectionsWidth - ranges::accumulate(result, 0.);
+			if (extra > 0.) {
+				for (auto &width : result) {
+					width += extra / count;
+				}
+			}
+		}
 	}
 	return result;
 }

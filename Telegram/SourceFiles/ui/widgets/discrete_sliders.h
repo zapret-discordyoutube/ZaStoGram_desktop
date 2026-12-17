@@ -153,6 +153,13 @@ protected:
 
 	std::vector<float64> countSectionsWidths(int newWidth) const;
 
+	// ZaStoGram: with a fixed skip (strictSkip) the sections keep their
+	// natural widths; stretched, the extra width of the slider is shared
+	// between them (folder tabs fill the whole width).
+	void setStretchSections(bool stretch) {
+		_stretchSections = stretch;
+	}
+
 private:
 	const style::TextStyle &getLabelStyle() const override;
 	int getAnimationDuration() const override;
@@ -164,6 +171,7 @@ private:
 	std::optional<Ui::RoundRect> _bar;
 	std::optional<Ui::RoundRect> _barActive;
 	int _rippleTopRoundRadius = 0;
+	bool _stretchSections = false;
 
 
 };

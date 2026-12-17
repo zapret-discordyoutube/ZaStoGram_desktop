@@ -149,8 +149,18 @@ void ChatsFiltersTabs::updateSectionsContentWidths() {
 	});
 }
 
+void ChatsFiltersTabs::setFillWidth(int width) {
+	setStretchSections(true);
+	_fillWidth = width;
+}
+
 void ChatsFiltersTabs::fitWidthToSections() {
 	SettingsSlider::fitWidthToSections();
+	// ZaStoGram: tabs that fit are spread over the whole strip (tester
+	// report 2026-12-17); tabs wider than it scroll as before.
+	if (_fillWidth > width()) {
+		resizeToWidth(_fillWidth);
+	}
 
 	_lockedFromX = calculateLockedFromX();
 
