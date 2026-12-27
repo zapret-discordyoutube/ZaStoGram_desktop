@@ -37,10 +37,13 @@ rem to <NAME>-NOTFOUND, so CMake looks the tool up again in the current Qt. The 
 rem rewritten, not removed: a "//" doc line must be followed by its entry, else the cache
 rem fails to parse.
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$c = Join-Path $env:ZSG_REPO 'out\CMakeCache.txt'; if (Test-Path $c) { $n = 0; $l = @(Get-Content $c -Encoding UTF8 | ForEach-Object { if (($_ -match '^([A-Za-z0-9_]+_EXECUTABLE):FILEPATH=(.+)$') -and ($Matches[2] -notlike '*-NOTFOUND') -and -not (Test-Path -LiteralPath $Matches[2])) { $n++; $Matches[1] + ':FILEPATH=' + $Matches[1] + '-NOTFOUND' } else { $_ } }); if ($n) { 'reset ' + $n + ' stale tool path(s) in CMakeCache'; [IO.File]::WriteAllLines($c, [string[]]$l) } }"
+rem CMAKE_AUTOGEN_PARALLEL: every file lookup on C: goes through one lock of bindflt.sys, so
+rem 14 moc at once took 49 s against 0.6 s for 4 (profiled 2026-12-27); the default is one per core.
 cd /d "%ZSG_REPO%\Telegram"
 call configure.bat -G "Ninja Multi-Config" -D TDESKTOP_API_TEST=OFF -D TDESKTOP_API_ID=%ZSG_API_ID% -D TDESKTOP_API_HASH=%ZSG_API_HASH% ^
  -D CMAKE_CONFIGURATION_TYPES=Release ^
  -D DESKTOP_APP_ENABLE_LTO=%LTO% ^
+ -D CMAKE_AUTOGEN_PARALLEL=4 ^
  -D CMAKE_C_COMPILER_LAUNCHER=sccache ^
  -D CMAKE_CXX_COMPILER_LAUNCHER=sccache ^
  -D CMAKE_COMPILE_WARNING_AS_ERROR=ON ^
@@ -51,10 +54,12 @@ call configure.bat -G "Ninja Multi-Config" -D TDESKTOP_API_TEST=OFF -D TDESKTOP_
  -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF
 if errorlevel 1 (echo === CONFIGURE FAILED === & echo === exit code: 1 at %DATE% %TIME% === & exit /b 1)
 
-rem 28 parallel links do not fit into the VM's 20 GB of RAM.
+rem ZSG_BUILD_JOBS: 16 compilers fit into the VM's 60 GB of RAM (28 cores; it was 4 when the VM
+rem had 20 GB). The one big link, Telegram.exe, runs after all of them.
+if not defined ZSG_BUILD_JOBS set ZSG_BUILD_JOBS=16
 rem -k 0: keep compiling after a failed object, so one run reports every error
 rem (upstream-sync hands the whole list to its build fixer at once).
-cmake --build ..\out --config Release --target Telegram Packer --parallel 4 -- -k 0
+cmake --build ..\out --config Release --target Telegram Packer --parallel %ZSG_BUILD_JOBS% -- -k 0
 set BUILD_EXIT=%ERRORLEVEL%
 echo === exit code: %BUILD_EXIT% at %DATE% %TIME% ===
 exit /b %BUILD_EXIT%
