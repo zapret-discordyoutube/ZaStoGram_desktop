@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mtproto/session/private/session_private.h"
 
+#include "mtproto/session/private/timings.h"
 #include "core/version.h"
 #include "mtproto/protocol/mtproto_binary.h"
 #include "mtproto/auth/mtproto_bound_key_creator.h"
