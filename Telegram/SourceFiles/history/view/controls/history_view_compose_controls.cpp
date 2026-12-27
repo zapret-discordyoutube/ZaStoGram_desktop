@@ -146,6 +146,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_credits.h"
 #include "styles/style_iv.h"
 #include "styles/style_layers.h"
+#include "zsg_privacy_blur/privacy_blur.h"
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QWindow>
@@ -858,20 +859,22 @@ void FieldHeader::paintEditOrReplyToMessage(QPainter &p, bool paused) {
 	}
 
 	p.setPen(st::historyComposeAreaFg);
-	_shownMessageText.draw(
-		p,
-		{
-			.position = QPoint(
-				textLeft,
-				st::msgReplyPadding.top() + st::msgServiceNameFont->height),
-			.availableWidth = textAvailableWidth,
-			.palette = &st::historyComposeAreaPalette,
-			.spoiler = Ui::Text::DefaultSpoilerCache(),
-			.now = crl::now(),
-			.pausedEmoji = paused || On(PowerSaving::kEmojiChat),
-			.pausedSpoiler = paused || On(PowerSaving::kChatSpoiler),
-			.elisionLines = 1,
-		});
+	Zsg::PrivacyBlur::Paint(p, QRect(textLeft, st::msgReplyPadding.top() + st::msgServiceNameFont->height, textAvailableWidth, st::normalFont->height), QRect(textLeft, 0, textAvailableWidth, st::historyReplyHeight), [&](QPainter &q) {
+		_shownMessageText.draw(
+			q,
+			{
+				.position = QPoint(
+					textLeft,
+					st::msgReplyPadding.top() + st::msgServiceNameFont->height),
+				.availableWidth = textAvailableWidth,
+				.palette = &st::historyComposeAreaPalette,
+				.spoiler = Ui::Text::DefaultSpoilerCache(),
+				.now = crl::now(),
+				.pausedEmoji = paused || On(PowerSaving::kEmojiChat),
+				.pausedSpoiler = paused || On(PowerSaving::kChatSpoiler),
+				.elisionLines = 1,
+			});
+	});
 }
 
 void FieldHeader::paintEditTimeLeft(

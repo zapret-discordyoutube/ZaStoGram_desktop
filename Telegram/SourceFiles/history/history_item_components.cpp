@@ -56,6 +56,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_credits.h"
 #include "styles/style_dialogs.h" // dialogsMiniReplyStory.
 #include "styles/style_widgets.h"
+#include "zsg_privacy_blur/privacy_blur.h"
 
 #include <QtGui/QPainter>
 #include <QtGui/QGuiApplication>
@@ -288,7 +289,7 @@ bool HiddenSenderInfo::paintCustomUserpic(
 		image.isNull() ? &emptyUserpic : nullptr,
 		size * style::DevicePixelRatio(),
 		Ui::PeerUserpicShape::Circle);
-	p.drawImage(QRect(x, y, size, size), view.cached);
+	Zsg::PrivacyBlur::PaintUserpic(p, QRect(x, y, size, size), view.cached);
 	return valid;
 }
 

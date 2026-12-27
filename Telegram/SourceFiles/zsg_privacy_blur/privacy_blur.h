@@ -21,6 +21,13 @@ void SetEnabled(bool enabled);
 	QRect hover,
 	Fn<void(QPainter&)> paint);
 
+// The same for one text: paints it, blurred or not.
+void Paint(
+	QPainter &p,
+	QRect content,
+	QRect hover,
+	Fn<void(QPainter&)> paint);
+
 void PaintUserpic(QPainter &p, QRect rect, const QImage &image);
 
 // For a popup notification: `frame` is painted, its `parts` are blurred until the cursor is over the window.

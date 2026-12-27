@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
+#include "zsg_privacy_blur/privacy_blur.h"
 
 namespace Ui {
 namespace {
@@ -427,16 +428,18 @@ void MessageBar::paint(QPainter &p) {
 			});
 		} else {
 			p.setPen(_st.textFg);
-			_text.draw(p, {
-				.position = { body.x(), text.y() },
-				.outerWidth = width,
-				.availableWidth = body.width(),
-				.palette = &_st.textPalette,
-				.spoiler = Ui::Text::DefaultSpoilerCache(),
-				.now = now,
-				.pausedEmoji = paused || On(PowerSaving::kEmojiChat),
-				.pausedSpoiler = pausedSpoiler,
-				.elisionLines = 1,
+			Zsg::PrivacyBlur::Paint(p, QRect(body.x(), text.y(), body.width(), text.height()), body, [&](QPainter &q) {
+				_text.draw(q, {
+					.position = { body.x(), text.y() },
+					.outerWidth = width,
+					.availableWidth = body.width(),
+					.palette = &_st.textPalette,
+					.spoiler = Ui::Text::DefaultSpoilerCache(),
+					.now = now,
+					.pausedEmoji = paused || On(PowerSaving::kEmojiChat),
+					.pausedSpoiler = pausedSpoiler,
+					.elisionLines = 1,
+				});
 			});
 		}
 	} else if (_animation->bodyAnimation == BodyAnimation::Text) {

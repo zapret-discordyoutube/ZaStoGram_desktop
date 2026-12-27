@@ -211,6 +211,16 @@ bool Intercept(
 	return true;
 }
 
+void Paint(
+		QPainter &p,
+		QRect content,
+		QRect hover,
+		Fn<void(QPainter&)> paint) {
+	if (!Intercept(p, content, hover, paint)) {
+		paint(p);
+	}
+}
+
 void PaintFrame(
 		QPainter &p,
 		const QImage &frame,
