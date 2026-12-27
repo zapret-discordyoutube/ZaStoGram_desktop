@@ -17,6 +17,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/runtime/runtime_environment.h"
 #include "mtproto/session/session_state.h"
 #include "base/unixtime.h"
+#include "core/application.h"
+#include "platform/platform_integration.h"
 #include "test/test_l10n_seams.h"
 
 namespace MTP {
@@ -154,9 +156,15 @@ void SessionData::removeToSend(mtpRequestId requestId) {
 	_toSend.remove(requestId);
 }
 
-void SessionData::removeSent(mtpMsgId msgId) {
+void SessionData::removeSentByRequest(mtpRequestId requestId) {
 	QWriteLocker lock(&_haveSentLock);
-	_haveSent.remove(msgId);
+	for (auto i = _haveSent.begin(); i != _haveSent.end();) {
+		if (i->second->requestId == requestId) {
+			i = _haveSent.erase(i);
+		} else {
+			++i;
+		}
+	}
 }
 
 bool SessionData::hasToSend(mtpRequestId requestId) {
@@ -272,6 +280,16 @@ Session::Session(
 	refreshOptions();
 	watchDcKeyChanges();
 	watchDcOptionsChanges();
+	if (!_instance->isKeysDestroyer()) {
+		Core::App().platformIntegration().connectionCheckRequests(
+		) | rpl::on_next([=] {
+			if (const auto captured = _private) {
+				InvokeQueued(captured, [captured] {
+					captured->checkConnection();
+				});
+			}
+		}, _lifetime);
+	}
 	start();
 }
 
@@ -503,12 +521,12 @@ void Session::resetDone() {
 	_delegate->onSessionReset(_shiftedDcId);
 }
 
-void Session::cancel(mtpRequestId requestId, mtpMsgId msgId) {
+void Session::cancel(mtpRequestId requestId) {
 	if (requestId) {
 		_data->removeToSend(requestId);
 	}
-	if (msgId) {
-		_data->removeSent(msgId);
+	if (requestId) {
+		_data->removeSentByRequest(requestId);
 	}
 }
 

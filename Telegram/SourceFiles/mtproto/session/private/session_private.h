@@ -59,6 +59,7 @@ public:
 	void restartNow(uint64 reInitGeneration);
 	void migrateProxy(uint64 generation);
 	void sendPingForce();
+	void checkConnection();
 	void tryToSend();
 
 private:

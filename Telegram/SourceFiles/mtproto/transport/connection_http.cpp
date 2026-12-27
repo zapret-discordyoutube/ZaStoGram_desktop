@@ -299,6 +299,9 @@ void HttpConnection::requestFinished(QNetworkReply *reply) {
 						.connectionId = _debugId,
 						.message = u"proxy connected"_q,
 					});
+					if (_checkForKeyCreation) {
+						_checkAnswer = res_pq;
+					}
 					connected();
 				} else {
 					CONNECTION_LOG_ERROR(

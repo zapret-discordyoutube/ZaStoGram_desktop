@@ -152,6 +152,13 @@ public:
 		return _receivedQueue;
 	}
 
+	void setCheckForKeyCreation(bool enabled) {
+		_checkForKeyCreation = enabled;
+	}
+	[[nodiscard]] std::optional<MTPResPQ> takeCheckAnswer() {
+		return base::take(_checkAnswer);
+	}
+
 	template <typename Request>
 	[[nodiscard]] mtpBuffer prepareNotSecurePacket(
 		const Request &request,
@@ -196,6 +203,7 @@ Q_SIGNALS:
 	void handshakeProgress();
 
 	void error(qint32 errorCode);
+	void floodReceived();
 
 	void connected();
 	void disconnected();
@@ -207,13 +215,14 @@ protected:
 	BuffersQueue _receivedQueue; // list of received packets, not processed yet
 	bool _rotating = false;
 	int _pingTime = 0;
+	bool _checkForKeyCreation = false;
+	std::optional<MTPResPQ> _checkAnswer;
 	ProxyData _proxy;
 	TransportMode _transport = TransportMode::None;
 
 	QString _debugId;
 
-	// first we always send fake MTPReq_pq to see if connection works at all
-	// we send them simultaneously through TCP/HTTP/IPv4/IPv6 to choose the working one
+	// fake MTPReq_pq (MTPReq_pq_multi to create a key) via TCP/HTTP/IPv4/IPv6 chooses a working connection
 	[[nodiscard]] mtpBuffer preparePQFake(const MTPint128 &nonce) const;
 	[[nodiscard]] std::optional<MTPResPQ> readPQFakeReply(
 		const mtpBuffer &buffer) const;

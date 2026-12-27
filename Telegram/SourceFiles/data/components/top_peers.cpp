@@ -144,7 +144,7 @@ void TopPeers::remove(not_null<PeerData*> peer) {
 		updated();
 	}
 
-	_requestId = _session->api().request(MTPcontacts_ResetTopPeerRating(
+	_session->api().request(MTPcontacts_ResetTopPeerRating(
 		TypeToCategory(_type),
 		peer->input()
 	)).send();

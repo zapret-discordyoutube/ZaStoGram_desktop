@@ -14,6 +14,7 @@ namespace MTP::details {
 constexpr auto kAckSendWaiting = 10 * crl::time(1000);
 constexpr auto kMinConnectedTimeout = crl::time(1000);
 constexpr auto kMinReceiveTimeout = crl::time(4000);
+constexpr auto kCheckConnectionTimeout = crl::time(1000);
 constexpr auto kSentContainerLives = 600 * crl::time(1000);
 
 } // namespace MTP::details

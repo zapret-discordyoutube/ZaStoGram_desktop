@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_business.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/boxes/confirm_box.h"
+#include "ui/cached_round_corners.h"
 #include "ui/chat/chat_style.h"
 #include "ui/controls/feature_list.h"
 #include "ui/effects/gradient.h"
@@ -789,7 +790,7 @@ struct VideoPreviewDocument {
 
 		using namespace Images;
 		auto rounding = CornersMaskRef(
-			Images::CornersMask(ImageRoundRadius::Large));
+			Ui::CachedCornersMasks(st::roundRadiusLarge));
 		if (alignToBottom) {
 			rounding.p[kBottomLeft] = rounding.p[kBottomRight] = nullptr;
 		} else {

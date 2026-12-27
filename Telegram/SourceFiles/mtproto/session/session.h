@@ -124,7 +124,7 @@ public:
 	void enqueueToSend(const SerializedRequest &request);
 	void enqueueResentRequest(const SerializedRequest &request);
 	void removeToSend(mtpRequestId requestId);
-	void removeSent(mtpMsgId msgId);
+	void removeSentByRequest(mtpRequestId requestId);
 	[[nodiscard]] bool hasToSend(mtpRequestId requestId);
 
 	// SessionPrivate -> Session interface.
@@ -216,7 +216,7 @@ public:
 	void notifyDcConnectionInited();
 
 	void ping();
-	void cancel(mtpRequestId requestId, mtpMsgId msgId);
+	void cancel(mtpRequestId requestId);
 	int requestState(mtpRequestId requestId) const;
 	int getState() const;
 	QString transport() const;

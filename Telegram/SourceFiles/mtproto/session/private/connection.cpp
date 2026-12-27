@@ -48,6 +48,9 @@ constexpr auto kWaitForBetterTimeout = crl::time(2000);
 // the raced front at all (Happy Eyeballs, RFC 8305 uses 250 ms).
 constexpr auto kWssFrontRaceDelay = crl::time(500);
 constexpr auto kMaxConnectedTimeout = crl::time(8000);
+// A direct connection is retried at least this often through an outage.
+constexpr auto kOutageRetryInterval = 4000;
+constexpr auto kAllowFastCheckAfter = 30 * crl::time(1000);
 // The Cloudflare tunnel needs ~0.7 s for TCP, TLS and the upgrade and answers
 // the first MTProto packet at ~1.1 s, sometimes only at ~4.2 s (desktop logs
 // 25.09): the 1 s first wait
@@ -162,6 +165,11 @@ bool SessionTransport::appendTestConnection(
 		.wssFront = wssFront,
 	});
 	const auto weak = _state.testConnections.back().data.get();
+	const auto &keyCreator = _owner->_authState.keyCreator;
+	weak->setCheckForKeyCreation(keyCreator && !keyCreator->readyToBind());
+	QObject::connect(weak, &AbstractConnection::floodReceived, [=] {
+		_timing.transportFlood = true;
+	});
 	QObject::connect(weak, &AbstractConnection::error, [=](int errorCode) {
 		onError(weak, errorCode);
 	});
@@ -315,7 +323,7 @@ void SessionTransport::retryByTimer() {
 }
 
 void SessionTransport::restartNow() {
-	_timing.retryTimeout = 1;
+	resetRetryTimeout();
 	_timing.retryTimer.cancel();
 	restart();
 }
@@ -552,6 +560,13 @@ void SessionTransport::restart() {
 		_timing.retryTimeout = kProxyReconnectMinTimeout;
 	}
 
+	if (!_timing.transportFlood
+		&& _owner->_sessionState.options
+		&& (_owner->_sessionState.options->proxy.type == ProxyData::Type::None)
+		&& (_timing.retryTimeout > kOutageRetryInterval)) {
+		_timing.retryTimeout = kOutageRetryInterval;
+	}
+
 	DEBUG_LOG(("MTP Info: restart timeout: %1ms").arg(_timing.retryTimeout));
 	_owner->logMtprotoEvent(
 		ProxyDiagnosticsPhase::MtpRestart,
@@ -618,6 +633,20 @@ void SessionTransport::onReceivedSome() {
 	}
 }
 
+void SessionTransport::hurryReceive(crl::time budget) {
+	const auto now = crl::now();
+	const auto remaining = _timing.waitForReceivedStartedAt
+		+ _timing.waitForReceived
+		- now;
+	if (_timing.waitForReceivedTimer.isActive()
+		&& _timing.waitForReceivedStartedAt
+		&& (remaining > budget)
+		&& (_timing.firstSentAt < 0)
+		&& (_timing.allowFastCheckAt <= now)) {
+		_timing.waitForReceivedTimer.callOnce(budget);
+	}
+}
+
 void SessionTransport::markConnectionOld() {
 	_timing.oldConnection = true;
 	_timing.waitForReceived = kMinReceiveTimeout;
@@ -674,6 +703,7 @@ void SessionTransport::waitReceivedFailed() {
 			_timing.waitForReceived * 2,
 			kMaxReceiveTimeout);
 	}
+	_timing.allowFastCheckAt = crl::now() + kAllowFastCheckAfter;
 	const auto mtproxyConnection = _state.connection
 		&& _owner->_sessionState.options->proxy.type
 			== ProxyData::Type::Mtproto;
@@ -937,6 +967,7 @@ void SessionTransport::onError(
 		qint32 errorCode) {
 	if (errorCode == -429) {
 		LOG(("Protocol Error: -429 flood code returned!"));
+		_timing.transportFlood = true;
 	} else if (errorCode == -444) {
 		LOG(("Protocol Error: -444 bad dc_id code returned!"));
 		if (_owner->_sessionState.options) {

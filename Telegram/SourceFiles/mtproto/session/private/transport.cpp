@@ -92,10 +92,15 @@ void SessionTransport::scheduleClearOldContainers(
 
 void SessionTransport::resetRetryTimeout() {
 	_timing.retryTimeout = 1;
+	_timing.transportFlood = false;
 }
 
 bool SessionTransport::retryTimerActive() const {
 	return _timing.retryTimer.isActive();
+}
+
+bool SessionTransport::receiveTimerActive() const {
+	return _timing.waitForReceivedTimer.isActive();
 }
 
 bool SessionTransport::checkSentRequestsTimerActive() const {
@@ -183,7 +188,7 @@ void SessionTransport::startContainerCleanup() {
 }
 
 void SessionTransport::noteMtprotoPayloadReceived() {
-	_timing.retryTimeout = 1;
+	resetRetryTimeout();
 	const auto firstPayload = !_state.mtprotoDataReceived;
 	_state.webKeyNotFoundStrikes = 0;
 	if (firstPayload) {

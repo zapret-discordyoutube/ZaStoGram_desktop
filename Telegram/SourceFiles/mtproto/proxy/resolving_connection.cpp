@@ -405,6 +405,7 @@ void ResolvingConnection::addRouteAttempt(int ipIndex) {
 	if (_protocolDcId) {
 		auto routeConnectionAttempt = _mtproxyAttempt;
 		routeConnectionAttempt.routeAttemptId = stored.routeAttemptId;
+		stored.child->setCheckForKeyCreation(_checkForKeyCreation);
 		stored.child->connectToServer(
 			_address,
 			_port,
@@ -763,6 +764,9 @@ void ResolvingConnection::handleError(
 	if (_terminal) {
 		return;
 	}
+	if (errorCode == -429) {
+		floodReceived();
+	}
 	if (_connected && _child.get() == child) {
 		_lastFailure = child->proxyTransportFailure();
 		emitError(errorCode);
@@ -922,6 +926,7 @@ void ResolvingConnection::handleConnected(AbstractConnection *child) {
 				true);
 		}
 	}
+	_checkAnswer = _child->takeCheckAnswer();
 	connected();
 }
 

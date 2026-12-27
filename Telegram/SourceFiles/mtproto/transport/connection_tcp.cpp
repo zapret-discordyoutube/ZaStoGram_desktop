@@ -474,7 +474,9 @@ void TcpConnection::socketConnected() {
 
 	auto buffer = preparePQFake(_checkNonce);
 
-	CONNECTION_LOG_INFO("Socket connected; sending fake req_pq.");
+	CONNECTION_LOG_INFO(_checkForKeyCreation
+		? "Socket connected; sending fake req_pq_multi."
+		: "Socket connected; sending fake req_pq.");
 	ReportProxyEvent(_runtime, {
 		.phase = ProxyDiagnosticsPhase::TelegramCheck,
 		.attempt = _mtproxyAttempt,
@@ -745,6 +747,9 @@ void TcpConnection::socketPacket(bytes::const_span bytes) {
 					.connectionId = _debugId,
 					.message = u"proxy connected"_q,
 				});
+				if (_checkForKeyCreation) {
+					_checkAnswer = res_pq;
+				}
 				connected();
 			} else {
 				CONNECTION_LOG_ERROR(

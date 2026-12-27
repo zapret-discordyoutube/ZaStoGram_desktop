@@ -397,6 +397,7 @@ rpl::producer<> PanelController::stopRequests() const {
 
 void PanelController::fillParams(const PasswordCheckState &state) {
 	_settings->singlePeer = state.singlePeer;
+	_settings->singleTopicRootId = state.singleTopicRootId;
 }
 
 void PanelController::updateState(State &&state) {

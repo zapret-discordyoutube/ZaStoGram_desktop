@@ -122,6 +122,7 @@ struct GiftUpdate {
 	QString slug;
 	Action action = {};
 	bool listingChanged = false;
+	bool offSale = false;
 };
 struct GiftsUpdate {
 	not_null<PeerData*> peer;
@@ -513,9 +514,10 @@ public:
 	void unloadHeavyViewParts(
 		not_null<HistoryView::ElementDelegate*> delegate);
 	void unloadHeavyViewParts(
-		not_null<HistoryView::ElementDelegate*> delegate,
-		int from,
-		int till);
+		HistoryView::ElementDelegate *delegate,
+		HistoryView::ElementDelegate *textLayoutsDelegate,
+		int visibleTop,
+		int visibleBottom);
 
 	void registerShownSpoiler(not_null<ViewElement*> view);
 	void hideShownSpoilers();

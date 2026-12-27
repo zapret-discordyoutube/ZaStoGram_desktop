@@ -134,8 +134,11 @@ RequestRegistry::DependencyAction RequestRegistry::prepareDependency(
 	}
 
 	QMutexLocker locker(&_dependentRequestsLock);
-	const auto i = _dependentRequests.find(afterRequestId);
-	if (i != _dependentRequests.end()) {
+	const auto delayed = std::any_of(
+		_delayedRequests.begin(),
+		_delayedRequests.end(),
+		[&](const auto &entry) { return entry.first == afterRequestId; });
+	if (delayed || _dependentRequests.contains(afterRequestId)) {
 		_dependentRequests.emplace(requestId, afterRequestId);
 		return DependencyAction::Wait;
 	}
@@ -230,6 +233,29 @@ RequestRegistry::unregisterRequestUnchecked(mtpRequestId requestId) {
 
 	{
 		QMutexLocker locker(&_dependentRequestsLock);
+		if (const auto parent = _dependentRequests.take(requestId)) {
+			// The ones that waited for this request wait for its parent now.
+			auto reparented = std::vector<mtpRequestId>();
+			for (auto &[resendingId, afterId] : _dependentRequests) {
+				if (afterId == requestId) {
+					afterId = *parent;
+					reparented.push_back(resendingId);
+				}
+			}
+			locker.unlock();
+			QWriteLocker requestLocker(&_requestMapLock);
+			const auto parentIt = _requestMap.find(*parent);
+			const auto parentRequest = (parentIt == _requestMap.cend())
+				? SerializedRequest()
+				: parentIt->second;
+			for (const auto resendingId : reparented) {
+				const auto it = _requestMap.find(resendingId);
+				if (it != _requestMap.cend()) {
+					it->second->after = parentRequest;
+				}
+			}
+			return {};
+		}
 		auto handling = 0;
 		do {
 			handling = toResend.size();

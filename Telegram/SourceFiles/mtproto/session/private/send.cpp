@@ -871,6 +871,32 @@ void SessionPrivate::sendPingForce() {
 	}
 }
 
+void SessionPrivate::checkConnection() {
+	if (!_transport.connection()
+		|| !_sessionState.keyId
+		|| _authState.keyCreator
+		|| getState() != ConnectedState) {
+		return;
+	}
+	// A proxy or a relay adds its own hop, and each needless reconnect through
+	// it is one more handshake for the network to look at.
+	const auto direct = _sessionState.options
+		&& (_sessionState.options->proxy.type == ProxyData::Type::None)
+		&& (_sessionState.options->stealth.transport != ProxyTransport::Wss);
+	const auto budget = std::max(
+		direct ? kCheckConnectionTimeout : kMinReceiveTimeout,
+		2 * _transport.connectionPingTime());
+	if (!_requestState.pingId || !_transport.receiveTimerActive()) {
+		if (!_requestState.pingIdToSend) {
+			_requestState.pingIdToSend = base::RandomValue<mtpPingId>();
+		}
+		tryToSend();
+	}
+	if (_requestState.pingId && !haveSentBytes()) {
+		_transport.hurryReceive(budget);
+	}
+}
+
 bool SessionPrivate::sendSecureRequest(
 		SerializedRequest &&request,
 		bool needAnyResponse,

@@ -39,6 +39,9 @@ public:
 	void onReceivedSome();
 	void startContainerCleanup();
 	void retryByTimer();
+	// The link may be dead (a wake from sleep, a network change): do not wait
+	// for the whole receive timeout if nothing comes in the budget.
+	void hurryReceive(crl::time budget);
 	void waitConnectedFailed();
 	void waitReceivedFailed();
 	void waitBetterFailed();
@@ -57,6 +60,7 @@ public:
 		mtpBuffer &&buffer,
 		AbstractConnection::SendDataContext context);
 	[[nodiscard]] bool retryTimerActive() const;
+	[[nodiscard]] bool receiveTimerActive() const;
 	[[nodiscard]] bool checkSentRequestsTimerActive() const;
 	[[nodiscard]] bool clearOldContainersTimerActive() const;
 	[[nodiscard]] int retryTimeout() const;
@@ -123,6 +127,7 @@ private:
 
 		RuntimeTimer retryTimer;
 		int retryTimeout = 1;
+		bool transportFlood = false;
 		qint64 retryWillFinish = 0;
 		RuntimeTimer oldConnectionTimer;
 		bool oldConnection = true;
@@ -130,6 +135,7 @@ private:
 		RuntimeTimer waitForReceivedTimer;
 		RuntimeTimer waitForBetterTimer;
 		crl::time waitForReceived = 0;
+		crl::time allowFastCheckAt = 0;
 		crl::time waitForReceivedStartedAt = 0;
 		QString waitForReceivedDetails;
 		bool waitForReceivedExtended = false;
