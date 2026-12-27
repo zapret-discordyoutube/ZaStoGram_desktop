@@ -54,9 +54,9 @@ call configure.bat -G "Ninja Multi-Config" -D TDESKTOP_API_TEST=OFF -D TDESKTOP_
  -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF
 if errorlevel 1 (echo === CONFIGURE FAILED === & echo === exit code: 1 at %DATE% %TIME% === & exit /b 1)
 
-rem ZSG_BUILD_JOBS: 16 compilers fit into the VM's 60 GB of RAM (28 cores; it was 4 when the VM
-rem had 20 GB). The one big link, Telegram.exe, runs after all of them.
-if not defined ZSG_BUILD_JOBS set ZSG_BUILD_JOBS=16
+rem ZSG_BUILD_JOBS: a little more than the cores that env.bat gives to the build. 16 on all 28 cores
+rem was slower than 4: 50-150 s for a file that takes 5-8 s.
+if not defined ZSG_BUILD_JOBS set ZSG_BUILD_JOBS=10
 rem -k 0: keep compiling after a failed object, so one run reports every error
 rem (upstream-sync hands the whole list to its build fixer at once).
 cmake --build ..\out --config Release --target Telegram Packer --parallel %ZSG_BUILD_JOBS% -- -k 0

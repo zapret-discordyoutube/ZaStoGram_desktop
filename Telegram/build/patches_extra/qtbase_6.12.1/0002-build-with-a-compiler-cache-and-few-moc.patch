@@ -1,0 +1,29 @@
+diff --git a/cmake/QtBuildOptionsHelpers.cmake b/cmake/QtBuildOptionsHelpers.cmake
+--- a/cmake/QtBuildOptionsHelpers.cmake
++++ b/cmake/QtBuildOptionsHelpers.cmake
+@@ -451,3 +451,15 @@
+ macro(qt_internal_set_use_ccache)
++    # ZaStoGram. ZSG_COMPILER_LAUNCHER: sccache for a rebuild of Qt after a small change of its
++    # patches; it needs /Z7 (see QtFlagHandlingHelpers.cmake) and no precompiled headers.
++    # Few moc at once: the default is one per core, and Windows then spends the time in a lock
++    # of its file system filters (14 moc: 49 s, 4 moc: 0.6 s).
++    if(NOT DEFINED CMAKE_AUTOGEN_PARALLEL)
++        set(CMAKE_AUTOGEN_PARALLEL 2)
++    endif()
++    if(MSVC AND NOT "$ENV{ZSG_COMPILER_LAUNCHER}" STREQUAL "")
++        set(CMAKE_C_COMPILER_LAUNCHER "$ENV{ZSG_COMPILER_LAUNCHER}")
++        set(CMAKE_CXX_COMPILER_LAUNCHER "$ENV{ZSG_COMPILER_LAUNCHER}")
++        set(BUILD_WITH_PCH OFF)
++    endif()
+     option(QT_USE_CCACHE "Enable the use of ccache")
+     if(QT_USE_CCACHE)
+diff --git a/cmake/QtFlagHandlingHelpers.cmake b/cmake/QtFlagHandlingHelpers.cmake
+--- a/cmake/QtFlagHandlingHelpers.cmake
++++ b/cmake/QtFlagHandlingHelpers.cmake
+@@ -1441,5 +1441,5 @@
+     # Allow opting into generating debug info in object files with a fake feature.
+     # This would allow us to enable caching with sccache.
+     # See QTQAINFRA-3934 for details.
+-    if(MSVC AND QT_FEATURE_msvc_obj_debug_info)
++    if(MSVC AND (QT_FEATURE_msvc_obj_debug_info OR NOT "$ENV{ZSG_COMPILER_LAUNCHER}" STREQUAL ""))
+         qt_internal_replace_compiler_flags(
