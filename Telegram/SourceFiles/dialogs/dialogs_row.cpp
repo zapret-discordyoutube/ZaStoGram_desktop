@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_row.h"
 
+#include "zsg_privacy_blur/privacy_blur.h"
 #include "base/unixtime.h"
 #include "data/data_channel.h"
 #include "data/data_community.h"
@@ -833,6 +834,7 @@ void Row::paintUserpic(
 		_cornerBadgeUserpic->storiesHasVideoStream = storiesHasVideoStream;
 		_cornerBadgeUserpic->frameIndex = frameIndex;
 		_cornerBadgeUserpic->layersManager.markFrameShown();
+		const auto asIs = Zsg::PrivacyBlur::PaintAsIs(); // ZaStoGram: blurred below.
 		PaintCornerBadgeFrame(
 			_cornerBadgeUserpic.get(),
 			framePadding,
@@ -845,9 +847,12 @@ void Row::paintUserpic(
 			communityMember,
 			hidden);
 	}
-	p.drawImage(
-		context.st->padding.left() - framePadding,
-		context.st->padding.top() - framePadding,
+	Zsg::PrivacyBlur::PaintUserpic(
+		p,
+		QRect(
+			QPoint(context.st->padding.left(), context.st->padding.top())
+				- QPoint(framePadding, framePadding),
+			frameSize / ratio),
 		_cornerBadgeUserpic->frame);
 	const auto history = _id.history();
 	if (!history

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_advanced.h"
 
+#include "zsg_privacy_blur/privacy_blur.h"
 #include "api/api_global_privacy.h"
 #include "apiwrap.h"
 #include "base/platform/base_platform_custom_app_icon.h"
@@ -1143,6 +1144,28 @@ void BuildZaStoGramSection(SectionBuilder &builder) {
 		u"Каждые 10 минут, пока приложение открыто, в эту папку дописывается копия каждого аккаунта: все каналы, группы и чаты с ID и ссылками (страница links.html, включая архив) и тексты загруженных сообщений. Копия одна на аккаунт и только пополняется: сохранённое остаётся, даже если его удалили в Telegram. Если Telegram удалит, заблокирует или заморозит аккаунт, перед стиранием данных добавляется полная копия со скачанными файлами. Всё открывается в браузере (index.html)."_q));
 }
 
+// ZaStoGram: размытие текста и фото до наведения (модуль zsg_privacy_blur).
+void BuildPrivacyBlurSection(SectionBuilder &builder) {
+	builder.addDivider();
+	builder.addSkip();
+	const auto toggle = builder.addButton({
+		.id = u"advanced/privacy_blur"_q,
+		.title = rpl::single(u"Размывать сообщения и фото"_q),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = rpl::single(Zsg::PrivacyBlur::Enabled()),
+		.keywords = { u"blur"_q, u"размытие"_q, u"безопасность"_q },
+	});
+	if (toggle) {
+		toggle->toggledValue(
+		) | rpl::on_next([](bool enabled) {
+			Zsg::PrivacyBlur::SetEnabled(enabled);
+		}, toggle->lifetime());
+	}
+	builder.addSkip();
+	builder.addDividerText(rpl::single(
+		u"Текст сообщений и фото профилей размыты, пока на них не наведён курсор: посторонний у экрана ничего не прочитает."_q));
+}
+
 // ZaStoGram: режим призрака — четыре независимых переключателя и общий.
 void BuildGhostSection(SectionBuilder &builder) {
 	struct State {
@@ -1648,6 +1671,7 @@ const auto kMeta = BuildHelper({
 }, [](SectionBuilder &builder) {
 	BuildUpdateSection(builder, true);
 	BuildZaStoGramSection(builder);
+	BuildPrivacyBlurSection(builder);
 	BuildGhostSection(builder);
 	BuildLocalEmojiSection(builder);
 	BuildDataStorageSection(builder);
