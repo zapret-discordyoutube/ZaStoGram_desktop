@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
 
+#include "zsg_privacy_blur/privacy_blur.h"
 #include "styles/style_dialogs.h"
 #include "styles/style_layers.h"
 #include "styles/style_window.h"
@@ -827,7 +828,12 @@ void Notification::paintEvent(QPaintEvent *e) {
 
 	auto p = QPainter(this);
 	p.setClipRect(e->rect());
-	p.drawImage(0, 0, _cache);
+	Zsg::PrivacyBlur::PaintFrame(p, _cache, {
+		QRect(
+			st::notifyPhotoPos,
+			QSize(st::notifyPhotoSize, st::notifyPhotoSize)),
+		_textRect,
+	});
 
 	auto buttonsTop = st::notifyTextTop + st::semiboldFont->height;
 	if (a_actionsOpacity.animating()) {
@@ -930,6 +936,7 @@ void Notification::updateNotifyDisplay() {
 	img.fill(st::notificationBg->c);
 
 	{
+		const auto asIs = Zsg::PrivacyBlur::PaintAsIs(); // ZaStoGram: blurred in paintEvent().
 		auto p = QPainter(&img);
 		p.fillRect(0, 0, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder);
 		p.fillRect(w - st::notifyBorderWidth, 0, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder);
@@ -1087,6 +1094,7 @@ void Notification::updatePeerPhoto() {
 	}
 	_userpicLoaded = true;
 
+	const auto asIs = Zsg::PrivacyBlur::PaintAsIs();
 	auto p = QPainter(&_cache);
 	p.fillRect(
 		style::rtlrect(

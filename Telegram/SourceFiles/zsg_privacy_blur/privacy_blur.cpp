@@ -73,6 +73,7 @@ protected:
 	bool eventFilter(QObject *object, QEvent *e) override {
 		const auto type = e->type();
 		if ((type == QEvent::MouseMove
+			|| type == QEvent::Enter
 			|| type == QEvent::Leave
 			|| type == QEvent::Paint)
 			&& object->isWidgetType()) {
@@ -88,10 +89,10 @@ protected:
 					return region.intersects(entry.rect);
 				}), i->end());
 			} else {
-				const auto inside = (type == QEvent::MouseMove);
-				const auto point = inside
+				const auto inside = (type != QEvent::Leave);
+				const auto point = (type == QEvent::MouseMove)
 					? static_cast<QMouseEvent*>(e)->pos()
-					: QPoint();
+					: widget->mapFromGlobal(QCursor::pos());
 				for (auto &entry : *i) {
 					const auto now = inside && entry.rect.contains(point);
 					if (entry.revealed != now) {
@@ -208,6 +209,35 @@ bool Intercept(
 		image);
 	p.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
 	return true;
+}
+
+void PaintFrame(
+		QPainter &p,
+		const QImage &frame,
+		const std::vector<QRect> &parts) {
+	p.drawImage(0, 0, frame);
+	const auto ratio = frame.devicePixelRatio();
+	const auto size = frame.size() / ratio;
+	if (!Enabled() || Instance().revealed(p, QRect(QPoint(), size))) {
+		return;
+	}
+	const auto smooth = p.testRenderHint(QPainter::SmoothPixmapTransform);
+	p.setRenderHint(QPainter::SmoothPixmapTransform);
+	for (const auto &part : parts) {
+		if (part.isEmpty()) {
+			continue;
+		}
+		auto piece = frame.copy(QRect(
+			part.topLeft() * ratio,
+			part.size() * ratio));
+		piece.setDevicePixelRatio(1.);
+		p.drawImage(part, piece.scaled(
+			std::max(part.width() / kTextDownscale, 1),
+			std::max(part.height() / kTextDownscale, 1),
+			Qt::IgnoreAspectRatio,
+			Qt::SmoothTransformation));
+	}
+	p.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
 }
 
 void PaintUserpic(QPainter &p, QRect rect, const QImage &image) {

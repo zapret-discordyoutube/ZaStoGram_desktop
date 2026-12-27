@@ -3,6 +3,8 @@
 
 #include "base/basic_types.h"
 
+#include <vector>
+
 class QImage;
 class QPainter;
 
@@ -20,6 +22,12 @@ void SetEnabled(bool enabled);
 	Fn<void(QPainter&)> paint);
 
 void PaintUserpic(QPainter &p, QRect rect, const QImage &image);
+
+// For a popup notification: `frame` is painted, its `parts` are blurred until the cursor is over the window.
+void PaintFrame(
+	QPainter &p,
+	const QImage &frame,
+	const std::vector<QRect> &parts);
 
 // While it lives the photos are painted as they are: for a frame that is kept and goes through PaintUserpic() later.
 class PaintAsIs final {

@@ -68,6 +68,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_saved_windows.h"
+#include "window/notifications_manager.h"
 #include "window/window_session_controller.h"
 
 #include "styles/style_layers.h"
@@ -1159,11 +1160,12 @@ void BuildPrivacyBlurSection(SectionBuilder &builder) {
 		toggle->toggledValue(
 		) | rpl::on_next([](bool enabled) {
 			Zsg::PrivacyBlur::SetEnabled(enabled);
+			Core::App().notifications().createManager();
 		}, toggle->lifetime());
 	}
 	builder.addSkip();
 	builder.addDividerText(rpl::single(
-		u"Текст сообщений и фото профилей размыты, пока на них не наведён курсор: посторонний у экрана ничего не прочитает."_q));
+		u"Текст сообщений и фото профилей размыты, пока на них не наведён курсор: посторонний у экрана ничего не прочитает. Во всплывающих уведомлениях тоже; они показываются в окнах Telegram, системные Windows размыть нельзя."_q));
 }
 
 // ZaStoGram: режим призрака — четыре независимых переключателя и общий.
