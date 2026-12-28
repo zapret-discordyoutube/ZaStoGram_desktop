@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/emoji_sets_manager.h"
 
-#include "mtproto/files/dedicated_file_loader.h"
+#include "mtproto/dedicated_file_loader.h"
 #include "core/application.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"

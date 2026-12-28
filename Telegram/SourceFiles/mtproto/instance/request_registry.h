@@ -8,8 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "mtproto/dc_id.h"
-#include "mtproto/protocol/mtproto_response.h"
-#include "mtproto/protocol/mtproto_serialized_request.h"
+#include "mtproto/mtproto_response.h"
+#include "mtproto/details/mtproto_serialized_request.h"
 #include "base/flat_map.h"
 
 #include <QtCore/QMutex>

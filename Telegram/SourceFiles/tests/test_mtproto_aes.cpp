@@ -5,7 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
-#include "mtproto/auth/mtproto_auth_key.h"
+#include "mtproto/mtproto_auth_key.h"
 #include "storage/storage_encryption.h"
 #include "tests/test_named_checks.hpp"
 

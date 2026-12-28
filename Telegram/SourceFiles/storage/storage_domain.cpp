@@ -12,7 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/version.h"
 #include "main/main_account.h"
 #include "main/main_domain.h"
-#include "mtproto/config/mtproto_config.h"
+#include "mtproto/mtproto_config.h"
 #include "storage/details/storage_file_utilities.h"
 #include "storage/serialize_common.h"
 #include "tgw/tgw_storage.h"

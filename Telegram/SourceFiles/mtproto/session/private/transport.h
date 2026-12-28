@@ -7,11 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "mtproto/config/mtproto_dc_options.h"
+#include "mtproto/mtproto_dc_options.h"
 #include "mtproto/proxy/dial_pacer.h"
 #include "mtproto/runtime/connection_status_types.h"
 #include "mtproto/runtime/runtime_environment.h"
-#include "mtproto/transport/connection_abstract.h"
+#include "mtproto/connection_abstract.h"
 
 namespace MTP::details {
 

@@ -51,7 +51,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
-#include "mtproto/protocol/mtproto_response.h"
+#include "mtproto/mtproto_response.h"
 #include "qr/qr_generate.h"
 #include "settings/cloud_password/settings_cloud_password_common.h"
 #include "settings/sections/settings_credits.h"

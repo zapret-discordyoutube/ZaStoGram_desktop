@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "window/window_lock_widgets.h"
 
 namespace Ui {

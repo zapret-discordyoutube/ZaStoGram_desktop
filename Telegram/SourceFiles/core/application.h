@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/timer.h"
 #include "data/data_msg_id.h"
-#include "mtproto/auth/mtproto_auth_key.h"
+#include "mtproto/mtproto_auth_key.h"
 #include "mtproto/proxy/data.h"
 #include "window/window_separate_id.h"
 

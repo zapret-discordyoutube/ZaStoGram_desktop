@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/proxy/wss/socket.h"
 
 #include "mtproto/protocol/mtproto_binary.h"
-#include "mtproto/transport/details/mtproto_tcp_socket.h"
+#include "mtproto/details/mtproto_tcp_socket.h"
 #include "mtproto/proxy/diagnostics.h"
 #include "logs.h"
 #include "base/bytes.h"

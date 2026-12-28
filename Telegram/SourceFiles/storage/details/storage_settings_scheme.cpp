@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "core/application.h"
 #include "core/core_settings.h"
-#include "mtproto/config/mtproto_config.h"
+#include "mtproto/mtproto_config.h"
 #include "core/update_checker.h"
 #include "platform/platform_specific.h"
 #include "storage/cache/storage_cache_database.h"

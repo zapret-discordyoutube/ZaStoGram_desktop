@@ -10,10 +10,10 @@ init_non_host_target(test_mtproto_aes "(tests)")
 target_precompile_headers(test_mtproto_aes PRIVATE ${src_loc}/mtproto/mtproto_pch.h)
 nice_target_sources(test_mtproto_aes ${src_loc}
 PRIVATE
-    mtproto/protocol/mtproto_dump_to_text.cpp
-    mtproto/protocol/mtproto_dump_to_text.h
-    mtproto/auth/mtproto_auth_key.cpp
-    mtproto/auth/mtproto_auth_key.h
+    mtproto/details/mtproto_dump_to_text.cpp
+    mtproto/details/mtproto_dump_to_text.h
+    mtproto/mtproto_auth_key.cpp
+    mtproto/mtproto_auth_key.h
     mtproto/mtproto_pch.h
     tests/test_mtproto_aes.cpp
     tests/test_named_checks.hpp

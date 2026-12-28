@@ -29,10 +29,7 @@ def test_runtime_headers_do_not_include_proxy_layer_headers():
 
 def test_transport_details_do_not_include_proxy_socket_subclasses():
     assert_no_tokens(
-        MTPROTO_DIR
-            / "transport"
-            / "details"
-            / "mtproto_abstract_socket.cpp",
+        Path(__file__).resolve().parents[1] / "mtproto/details/mtproto_abstract_socket.cpp",
         (
             '#include "mtproto/proxy/mtproxy/tls_socket.h"',
             '#include "mtproto/proxy/wss/socket.h"',

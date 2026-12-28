@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "data/data_user.h"
 #include "main/main_session.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 namespace Api {
 

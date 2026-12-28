@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/timer.h"
 #include "chat_helpers/compose/compose_show.h"
 #include "dialogs/dialogs_key.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "settings/settings_type.h"
 #include "window/window_adaptive.h"
 

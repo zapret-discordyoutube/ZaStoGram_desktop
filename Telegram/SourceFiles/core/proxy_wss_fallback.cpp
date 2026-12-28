@@ -12,8 +12,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "logs.h"
 #include "main/main_account.h"
 #include "main/main_domain.h"
-#include "mtproto/instance/mtp_instance.h"
-#include "mtproto/runtime/proxy_data.h"
+#include "mtproto/mtp_instance.h"
+#include "mtproto/mtproto_proxy_data.h"
 #include "mtproto/session/session_state.h"
 
 namespace Core {

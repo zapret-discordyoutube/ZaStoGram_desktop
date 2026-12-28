@@ -76,7 +76,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
-#include "mtproto/instance/mtp_instance.h"
+#include "mtproto/mtp_instance.h"
 #include "mtproto/proxy/transport_policy.h"
 #include "mtproto/proxy/wss/socket.h"
 #include "mtproto/runtime/runtime_environment.h"

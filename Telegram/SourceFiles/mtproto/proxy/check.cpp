@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mtproto/proxy/check.h"
 
-#include "mtproto/config/mtproto_dc_options.h"
+#include "mtproto/mtproto_dc_options.h"
 #include "mtproto/proxy/capabilities.h"
 #include "mtproto/proxy/control_plane.h"
 #include "mtproto/proxy/mtproxy/handshake_plan.h"
@@ -17,7 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/proxy/transport_policy.h"
 #include "mtproto/runtime/connection_status.h"
 #include "mtproto/runtime/runtime_environment.h"
-#include "mtproto/transport/details/mtproto_abstract_socket.h"
+#include "mtproto/details/mtproto_abstract_socket.h"
 
 #include <QtCore/QHash>
 #include <QtCore/QTimer>

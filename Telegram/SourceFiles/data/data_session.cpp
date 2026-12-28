@@ -90,7 +90,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "media/audio/media_audio.h"
 #include "media/player/media_player_instance.h" // instance()->play()
-#include "mtproto/config/mtproto_config.h"
+#include "mtproto/mtproto_config.h"
 #include "passport/passport_form_controller.h"
 #include "spellcheck/spellcheck_highlight_syntax.h"
 #include "storage/storage_account.h"

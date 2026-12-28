@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/weak_ptr.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 class DocumentData;
 class PhotoData;

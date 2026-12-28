@@ -50,7 +50,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "menu/menu_checked_action.h"
 #include "menu/menu_send.h"
-#include "mtproto/config/mtproto_config.h"
+#include "mtproto/mtproto_config.h"
 #include "storage/localimageloader.h"
 #include "storage/storage_folder_archive.h"
 #include "storage/storage_media_prepare.h"

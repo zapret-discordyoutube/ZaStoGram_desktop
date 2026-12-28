@@ -16,7 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_checker.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
-#include "mtproto/instance/mtp_instance.h"
+#include "mtproto/mtp_instance.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/effects/radial_animation.h"
 #include "zsg_pathtest/pathtest_runner.h"

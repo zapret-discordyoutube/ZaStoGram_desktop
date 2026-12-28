@@ -12,7 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/proxy/mtproxy/tls_socket_transport.h"
 #include "mtproto/proxy/data.h"
 #include "mtproto/runtime/runtime_environment.h"
-#include "mtproto/transport/details/mtproto_abstract_socket.h"
+#include "mtproto/details/mtproto_abstract_socket.h"
 
 #include <memory>
 

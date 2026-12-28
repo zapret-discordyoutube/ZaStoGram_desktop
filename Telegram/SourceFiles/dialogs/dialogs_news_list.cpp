@@ -41,7 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "mainwindow.h"
-#include "mtproto/protocol/mtproto_response.h"
+#include "mtproto/mtproto_response.h"
 #include "settings/sections/settings_news.h"
 #include "ui/boxes/choose_language_box.h"
 #include "ui/boxes/confirm_box.h"

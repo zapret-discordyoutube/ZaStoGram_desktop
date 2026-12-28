@@ -28,7 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/labels.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/painter.h"
-#include "mtproto/instance/mtp_instance.h"
+#include "mtproto/mtp_instance.h"
 #include "styles/style_intro.h"
 
 namespace Intro {

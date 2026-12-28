@@ -30,7 +30,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "menu/menu_send.h"
-#include "mtproto/config/mtproto_config.h"
+#include "mtproto/mtproto_config.h"
 #include "settings/cloud_password/settings_cloud_password_email_confirm.h"
 #include "settings/sections/settings_chat.h"
 #include "settings/sections/settings_information.h"

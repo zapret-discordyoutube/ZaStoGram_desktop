@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/flat_map.h"
 #include "base/flat_set.h"
 #include "data/data_peer_id.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "rpl/variable.h"
 
 namespace Main {

@@ -18,7 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_inner_widget_accessibility.h"
 #include "history/history_view_highlight_manager.h"
 #include "history/history_view_top_toast.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "tgw/tgw_scroll.h"
 #include "ui/controls/swipe_handler.h"
 #include "ui/effects/animations.h"

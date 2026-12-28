@@ -3,8 +3,8 @@ from session_private_sources import SESSION_PRIVATE_SOURCES
 
 
 SOURCE_DIR = Path(__file__).resolve().parents[1]
-SESSION_H = SOURCE_DIR / "mtproto" / "session" / "session.h"
-SESSION_CPP = SOURCE_DIR / "mtproto" / "session" / "session.cpp"
+SESSION_H = Path(__file__).resolve().parents[1] / "mtproto/session.h"
+SESSION_CPP = Path(__file__).resolve().parents[1] / "mtproto/session.cpp"
 SEND_CPP = SOURCE_DIR / "mtproto" / "session" / "private" / "send.cpp"
 RECEIVE_CPP = SOURCE_DIR / "mtproto" / "session" / "private" / "receive.cpp"
 

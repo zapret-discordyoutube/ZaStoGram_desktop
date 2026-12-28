@@ -16,7 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/proxy/proxy_endpoint_context.h"
 #include "mtproto/proxy/proxy_services.h"
 #include "mtproto/runtime/runtime_environment.h"
-#include "mtproto/transport/details/mtproto_tcp_socket.h"
+#include "mtproto/details/mtproto_tcp_socket.h"
 
 namespace MTP::details {
 namespace {

@@ -30,7 +30,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "layout/layout_position.h"
 #include "main/main_session.h"
 #include "menu/menu_send.h" // SendMenu::FillSendMenu
-#include "mtproto/config/mtproto_config.h"
+#include "mtproto/mtproto_config.h"
 #include "storage/localstorage.h"
 #include "storage/storage_account.h" // Account::writeSavedGifs
 #include "ui/controls/tabbed_search.h"

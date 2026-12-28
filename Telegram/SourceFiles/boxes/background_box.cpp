@@ -18,7 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_icon.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/chat/attach/attach_extensions.h"
 #include "ui/chat/chat_theme.h"

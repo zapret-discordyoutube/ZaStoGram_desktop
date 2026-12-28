@@ -98,7 +98,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
-#include "mtproto/instance/mtp_instance.h"
+#include "mtproto/mtp_instance.h"
 #include "boxes/star_gift_craft_box.h"
 #include "mainwidget.h"
 #include "media/player/media_player_instance.h"

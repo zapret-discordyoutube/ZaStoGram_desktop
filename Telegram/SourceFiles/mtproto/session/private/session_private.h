@@ -8,8 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "mtproto/details/mtproto_received_ids_manager.h"
-#include "mtproto/protocol/mtproto_serialized_request.h"
-#include "mtproto/auth/mtproto_auth_key.h"
+#include "mtproto/details/mtproto_serialized_request.h"
+#include "mtproto/mtproto_auth_key.h"
 #include "mtproto/session/private/auth_factory.h"
 #include "mtproto/session/private/connection_factory.h"
 #include "mtproto/session/private/message_handler.h"

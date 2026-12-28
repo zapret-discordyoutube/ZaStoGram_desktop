@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "intro/intro_phone.h"
 
-#include "mtproto/instance/mtp_instance.h"
+#include "mtproto/mtp_instance.h"
 #include "mtproto/session/session_state.h"
 #include "boxes/abstract_box.h"
 #include "boxes/phone_banned_box.h"

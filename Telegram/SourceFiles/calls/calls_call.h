@@ -8,9 +8,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/bytes.h"
-#include "mtproto/instance/sender.h"
-#include "mtproto/auth/mtproto_auth_key.h"
-#include "mtproto/auth/mtproto_dh_utils.h"
+#include "mtproto/sender.h"
+#include "mtproto/mtproto_auth_key.h"
+#include "mtproto/mtproto_dh_utils.h"
 #include "base/timer.h"
 #include "base/weak_ptr.h"
 #include "webrtc/webrtc_device_resolver.h"

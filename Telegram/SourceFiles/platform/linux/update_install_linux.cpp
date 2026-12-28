@@ -15,7 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_verify.h"
 
 #ifndef TDESKTOP_DISABLE_AUTOUPDATE
-#include "mtproto/files/dedicated_file_loader.h"
+#include "mtproto/dedicated_file_loader.h"
 #include <glib/glib.hpp>
 #endif // !TDESKTOP_DISABLE_AUTOUPDATE
 

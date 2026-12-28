@@ -10,7 +10,7 @@ ZaStoGram "Check connection" module: see pathtest_runner.h.
 #include "mtproto/proxy/mtproxy/client_hello_builder.h"
 #include "mtproto/proxy/mtproxy/client_hello_profile.h"
 #include "mtproto/proxy/wss/socket.h"
-#include "mtproto/runtime/proxy_data.h"
+#include "mtproto/mtproto_proxy_data.h"
 #include "settings.h"
 #include "zsg_pathtest/pathtest_core.h"
 #include "zsg_pathtest/pathtest_probe.h"

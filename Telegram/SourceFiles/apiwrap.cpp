@@ -99,7 +99,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
-#include "mtproto/config/mtproto_config.h"
+#include "mtproto/mtproto_config.h"
 #include "settings/sections/settings_premium.h"
 #include "speech/speech_catalog.h"
 #include "speech/speech_store.h"

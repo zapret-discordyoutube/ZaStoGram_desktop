@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/flat_set.h"
 #include "base/timer.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "base/weak_ptr.h"
 #include "boxes/peer_list_box.h"
 

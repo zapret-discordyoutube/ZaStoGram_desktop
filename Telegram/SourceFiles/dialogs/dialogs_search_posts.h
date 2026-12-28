@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/timer.h"
 #include "dialogs/ui/posts_search_intro.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 namespace Main {
 class Session;

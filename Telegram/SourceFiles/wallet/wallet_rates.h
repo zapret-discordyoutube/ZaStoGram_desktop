@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/timer.h"
 #include "gram/api/gram_api_rates.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "wallet/wallet_fiat.h"
 
 namespace Wallet {

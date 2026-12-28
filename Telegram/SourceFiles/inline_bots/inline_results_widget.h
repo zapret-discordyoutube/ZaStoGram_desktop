@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/timer.h"
 #include "inline_bots/inline_bot_layout_item.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/panel_animation.h"
 #include "ui/widgets/shadow.h"

@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/basic_types.h"
 
 #ifndef TDESKTOP_DISABLE_AUTOUPDATE
-#include "mtproto/files/dedicated_file_loader.h"
+#include "mtproto/dedicated_file_loader.h"
 #endif // !TDESKTOP_DISABLE_AUTOUPDATE
 
 #include <QtCore/QDir>

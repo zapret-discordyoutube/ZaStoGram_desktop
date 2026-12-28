@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "chat_helpers/message_field.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "data/data_drafts.h"
 
 class History;

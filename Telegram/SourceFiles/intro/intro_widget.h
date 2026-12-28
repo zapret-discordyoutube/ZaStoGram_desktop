@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "core/core_cloud_password.h"
 #include "media/player/media_player_float.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "ui/effects/animations.h"
 #include "ui/rp_widget.h"
 #include "window/window_lock_widgets.h"

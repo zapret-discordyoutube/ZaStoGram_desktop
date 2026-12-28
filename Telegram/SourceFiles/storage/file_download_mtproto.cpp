@@ -11,9 +11,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document.h"
 #include "data/data_file_origin.h"
 #include "main/main_session.h"
-#include "mtproto/instance/mtp_instance.h"
-#include "mtproto/config/mtproto_config.h"
-#include "mtproto/auth/mtproto_auth_key.h"
+#include "mtproto/mtp_instance.h"
+#include "mtproto/mtproto_config.h"
+#include "mtproto/mtproto_auth_key.h"
 #include "storage/cache/storage_cache_types.h"
 
 mtpFileLoader::mtpFileLoader(

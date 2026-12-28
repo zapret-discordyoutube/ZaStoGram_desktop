@@ -15,7 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer_id.h"
 #include "gram/api/gram_api_account.h"
 #include "gram/api/gram_api_nft.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "wallet/wallet_address.h"
 #include "wallet/wallet_api.h"
 #include "wallet/wallet_collectible_record.h"

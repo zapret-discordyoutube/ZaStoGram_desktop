@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #if defined _DEBUG || defined TDESKTOP_RELEASE_TEST_HARNESS
 
 #include "gram/api/gram_api_request.h"
-#include "mtproto/instance/mtp_instance.h"
+#include "mtproto/mtp_instance.h"
 #include "test/test_log.h"
 #include "test/test_runner.h"
 #include "wallet/wallet_api.h"

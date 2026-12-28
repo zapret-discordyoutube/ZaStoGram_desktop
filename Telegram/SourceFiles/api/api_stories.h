@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_user_privacy.h"
 #include "base/weak_ptr.h"
 #include "data/data_story.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 class ApiWrap;
 class TaskQueue;

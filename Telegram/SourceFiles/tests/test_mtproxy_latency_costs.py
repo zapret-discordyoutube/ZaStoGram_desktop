@@ -26,8 +26,7 @@ SOURCE_DIR = Path(__file__).resolve().parents[1]
 PACER_CPP = SOURCE_DIR / "mtproto" / "proxy" / "dial_pacer.cpp"
 TLS_HANDSHAKE_CPP = (SOURCE_DIR / "mtproto" / "proxy" / "mtproxy"
                      / "tls_socket_handshake.cpp")
-TCP_SOCKET_CPP = (SOURCE_DIR / "mtproto" / "transport" / "details"
-                  / "mtproto_tcp_socket.cpp")
+TCP_SOCKET_CPP = (Path(__file__).resolve().parents[1] / "mtproto/details/mtproto_tcp_socket.cpp")
 
 
 def test_dial_spacing_stays_small_enough_for_a_fast_ramp():

@@ -19,16 +19,16 @@ CONTROL_H = PROXY_DIR / "control_plane.h"
 CONTROL_CPP = PROXY_DIR / "control_plane.cpp"
 DNS_H = PROXY_DIR / "dns_resolver_cache.h"
 CHECK_H = PROXY_DIR / "check.h"
-ABSTRACT_CONNECTION_H = MTPROTO_DIR / "transport" / "connection_abstract.h"
-ABSTRACT_CONNECTION_CPP = MTPROTO_DIR / "transport" / "connection_abstract.cpp"
-INSTANCE_CPP = MTPROTO_DIR / "instance" / "mtp_instance.cpp"
-INSTANCE_H = MTPROTO_DIR / "instance" / "mtp_instance.h"
+ABSTRACT_CONNECTION_H = Path(__file__).resolve().parents[1] / "mtproto/connection_abstract.h"
+ABSTRACT_CONNECTION_CPP = Path(__file__).resolve().parents[1] / "mtproto/connection_abstract.cpp"
+INSTANCE_CPP = Path(__file__).resolve().parents[1] / "mtproto/mtp_instance.cpp"
+INSTANCE_H = Path(__file__).resolve().parents[1] / "mtproto/mtp_instance.h"
 RPC_ERROR_H = MTPROTO_DIR / "instance" / "rpc_error_handler.h"
 RPC_ERROR_CPP = MTPROTO_DIR / "instance" / "rpc_error_handler.cpp"
 SENDER_CPP = MTPROTO_DIR / "instance" / "sender.cpp"
-SENDER_H = MTPROTO_DIR / "instance" / "sender.h"
-SESSION_CPP = MTPROTO_DIR / "session" / "session.cpp"
-SESSION_H = MTPROTO_DIR / "session" / "session.h"
+SENDER_H = Path(__file__).resolve().parents[1] / "mtproto/sender.h"
+SESSION_CPP = Path(__file__).resolve().parents[1] / "mtproto/session.cpp"
+SESSION_H = Path(__file__).resolve().parents[1] / "mtproto/session.h"
 SESSION_DELEGATE_H = MTPROTO_DIR / "session" / "session_delegate.h"
 SESSION_PRIVATE_CPP = MTPROTO_DIR / "session" / "private" / "session_private.cpp"
 SESSION_PRIVATE_H = MTPROTO_DIR / "session" / "private" / "session_private.h"
@@ -59,14 +59,14 @@ def mtproto_sources():
             list(PROXY_DIR.rglob("*.h"))
             + list(PROXY_DIR.rglob("*.cpp"))
             + [
-                MTPROTO_DIR / "transport" / "connection_abstract.h",
-                MTPROTO_DIR / "transport" / "connection_abstract.cpp",
-                MTPROTO_DIR / "transport" / "connection_tcp.h",
-                MTPROTO_DIR / "transport" / "connection_tcp.cpp",
-                MTPROTO_DIR / "transport" / "connection_http.h",
-                MTPROTO_DIR / "transport" / "connection_http.cpp",
-                MTPROTO_DIR / "transport" / "mtproto_abstract_socket.h",
-                MTPROTO_DIR / "transport" / "mtproto_abstract_socket.cpp",
+                Path(__file__).resolve().parents[1] / "mtproto/connection_abstract.h",
+                Path(__file__).resolve().parents[1] / "mtproto/connection_abstract.cpp",
+                Path(__file__).resolve().parents[1] / "mtproto/connection_tcp.h",
+                Path(__file__).resolve().parents[1] / "mtproto/connection_tcp.cpp",
+                Path(__file__).resolve().parents[1] / "mtproto/connection_http.h",
+                Path(__file__).resolve().parents[1] / "mtproto/connection_http.cpp",
+                Path(__file__).resolve().parents[1] / "mtproto/details/mtproto_abstract_socket.h",
+                Path(__file__).resolve().parents[1] / "mtproto/details/mtproto_abstract_socket.cpp",
             ]):
         if path.exists():
             yield path
@@ -108,7 +108,7 @@ def test_runtime_environment_is_the_app_gateway():
     assert "DefaultRuntimeEnvironment()" in source
     assert "class ConnectionStatus final" in status_header
     assert "ConnectionStatus::setProxyStatus(" in status_source
-    assert '#include "mtproto/auth/mtproto_auth_key.h"' in instance
+    assert '#include "mtproto/mtproto_auth_key.h"' in instance
     assert "fields.runtimeEnvironment" in instance
 
 
@@ -134,7 +134,7 @@ def test_runtime_environment_has_no_public_mutable_service_locator_fields():
 
 def test_lower_mtproto_layers_do_not_include_app_facade():
     banned_tokens = (
-        '#include "mtproto/instance/mtp_instance.h"',
+        '#include "mtproto/mtp_instance.h"',
         '#include "core/',
         '#include "main/',
         '#include "settings.h"',
@@ -329,11 +329,11 @@ def test_sender_header_does_not_pull_instance_facade():
     sender_cpp = read(SENDER_CPP)
 
     assert "mtproto/instance/sender.cpp" in cmake
-    assert '#include "mtproto/instance/mtp_instance.h"' not in sender_h
+    assert '#include "mtproto/mtp_instance.h"' not in sender_h
     assert '#include "mtproto/proxy/data.h"' not in instance_h
     assert "class Instance;" in sender_h
     assert "Sender::sendSerializedRequest(" in sender_cpp
-    assert '#include "mtproto/instance/mtp_instance.h"' in sender_cpp
+    assert '#include "mtproto/mtp_instance.h"' in sender_cpp
 
 
 def test_sources_that_call_instance_main_dc_include_instance_header():
@@ -370,7 +370,7 @@ def test_sources_that_call_instance_main_dc_include_instance_header():
         source = read(path)
         if not any(call in source for call in instance_calls):
             continue
-        if '#include "mtproto/instance/mtp_instance.h"' not in source:
+        if '#include "mtproto/mtp_instance.h"' not in source:
             offenders.append(path.relative_to(SOURCE_DIR).as_posix())
 
     assert offenders == []

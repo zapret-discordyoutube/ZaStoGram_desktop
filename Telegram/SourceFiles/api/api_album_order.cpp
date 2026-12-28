@@ -19,7 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_components.h"
 #include "main/main_session.h"
-#include "mtproto/protocol/mtproto_response.h"
+#include "mtproto/mtproto_response.h"
 
 namespace Api {
 namespace {

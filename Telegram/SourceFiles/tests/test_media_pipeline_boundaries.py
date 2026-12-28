@@ -3,9 +3,9 @@ from pathlib import Path
 
 SOURCE_DIR = Path(__file__).resolve().parents[1]
 MTPROTO_DEDICATED_H = (
-    SOURCE_DIR / "mtproto" / "files" / "dedicated_file_loader.h")
+    Path(__file__).resolve().parents[1] / "mtproto/dedicated_file_loader.h")
 MTPROTO_DEDICATED_CPP = (
-    SOURCE_DIR / "mtproto" / "files" / "dedicated_file_loader.cpp")
+    Path(__file__).resolve().parents[1] / "mtproto/dedicated_file_loader.cpp")
 STORAGE_CLOUD_BLOB_H = SOURCE_DIR / "storage" / "storage_cloud_blob.h"
 STORAGE_CLOUD_BLOB_CPP = SOURCE_DIR / "storage" / "storage_cloud_blob.cpp"
 DOWNLOAD_MANAGER_H = SOURCE_DIR / "storage" / "download_manager_mtproto.h"
@@ -32,7 +32,7 @@ def test_dedicated_loader_is_small_update_cloud_blob_loader():
     assert "static constexpr auto kRequestsCount = 2;" in header
     assert "MTPupload_GetFile(" in source
     assert "base::call_delayed(kNextRequestDelay" in source
-    assert '#include "mtproto/files/dedicated_file_loader.h"' in cloud_blob
+    assert '#include "mtproto/dedicated_file_loader.h"' in cloud_blob
     assert "std::unique_ptr<MTP::DedicatedLoader>" in cloud_blob
 
 
@@ -65,8 +65,8 @@ def test_storage_owns_primary_media_upload_pipeline():
     assert "MTPupload_SaveFilePart" in upload
     assert "MTPupload_SaveBigFilePart" in upload
     assert "kUseBigFilesFrom" in upload
-    assert '#include "mtproto/protocol/mtproto_response.h"' in upload_header
-    assert '#include "mtproto/instance/mtp_instance.h"' in upload_source
+    assert '#include "mtproto/mtproto_response.h"' in upload_header
+    assert '#include "mtproto/mtp_instance.h"' in upload_source
 
 
 def test_primary_media_pipeline_does_not_include_dedicated_loader():
@@ -83,5 +83,5 @@ def test_primary_media_pipeline_does_not_include_dedicated_loader():
             STREAMED_DOWNLOADER_CPP,
         ))
 
-    assert "mtproto/files/dedicated_file_loader.h" not in primary_sources
+    assert "mtproto/dedicated_file_loader.h" not in primary_sources
     assert "DedicatedLoader" not in primary_sources

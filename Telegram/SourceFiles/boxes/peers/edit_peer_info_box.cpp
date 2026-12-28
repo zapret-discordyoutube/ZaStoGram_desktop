@@ -66,7 +66,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_hardcoded.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/boost_box.h"
 #include "ui/boxes/confirm_box.h"

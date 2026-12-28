@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/algorithm.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 namespace Ui {
 struct ColorIndicesCompressed;

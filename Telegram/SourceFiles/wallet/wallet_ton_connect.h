@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/flat_map.h"
 #include "base/flat_set.h"
 #include "base/weak_ptr.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "ui/image/image_location.h"
 #include "wallet/wallet_ton_connect_link.h"
 #include "wallet/wallet_unlock.h"

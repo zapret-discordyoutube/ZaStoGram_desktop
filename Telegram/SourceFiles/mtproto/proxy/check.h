@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "mtproto/proxy/dial_pacer.h"
 #include "mtproto/proxy/mtproxy/endpoint_identity.h"
-#include "mtproto/transport/connection_abstract.h"
+#include "mtproto/connection_abstract.h"
 
 #include <memory>
 

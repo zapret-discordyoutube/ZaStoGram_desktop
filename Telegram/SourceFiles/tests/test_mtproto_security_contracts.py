@@ -2,13 +2,13 @@ from pathlib import Path
 
 
 SOURCE_DIR = Path(__file__).resolve().parents[1]
-AUTH_KEY_H = SOURCE_DIR / "mtproto" / "auth" / "mtproto_auth_key.h"
-AUTH_KEY_CPP = SOURCE_DIR / "mtproto" / "auth" / "mtproto_auth_key.cpp"
+AUTH_KEY_H = Path(__file__).resolve().parents[1] / "mtproto/mtproto_auth_key.h"
+AUTH_KEY_CPP = Path(__file__).resolve().parents[1] / "mtproto/mtproto_auth_key.cpp"
 TYPE_UTILS_H = SOURCE_DIR / "mtproto" / "type_utils.h"
-DH_UTILS_H = SOURCE_DIR / "mtproto" / "auth" / "mtproto_dh_utils.h"
-DH_UTILS_CPP = SOURCE_DIR / "mtproto" / "auth" / "mtproto_dh_utils.cpp"
+DH_UTILS_H = Path(__file__).resolve().parents[1] / "mtproto/mtproto_dh_utils.h"
+DH_UTILS_CPP = Path(__file__).resolve().parents[1] / "mtproto/mtproto_dh_utils.cpp"
 DC_KEY_CREATOR_CPP = (
-    SOURCE_DIR / "mtproto" / "auth" / "mtproto_dc_key_creator.cpp")
+    Path(__file__).resolve().parents[1] / "mtproto/details/mtproto_dc_key_creator.cpp")
 DC_KEY_CRYPTO_H = (
     SOURCE_DIR / "mtproto" / "auth" / "mtproto_dc_key_crypto.h")
 DC_KEY_CRYPTO_CPP = (
@@ -16,12 +16,12 @@ DC_KEY_CRYPTO_CPP = (
 TD_MTPROTO_CMAKE = SOURCE_DIR.parents[1] / "Telegram" / "cmake" / "td_mtproto.cmake"
 CALLS_CALL_H = SOURCE_DIR / "calls" / "calls_call.h"
 CALLS_CALL_CPP = SOURCE_DIR / "calls" / "calls_call.cpp"
-SESSION_CPP = SOURCE_DIR / "mtproto" / "session" / "session.cpp"
-DC_OPTIONS_CPP = SOURCE_DIR / "mtproto" / "config" / "mtproto_dc_options.cpp"
+SESSION_CPP = Path(__file__).resolve().parents[1] / "mtproto/session.cpp"
+DC_OPTIONS_CPP = Path(__file__).resolve().parents[1] / "mtproto/mtproto_dc_options.cpp"
 CONCURRENT_SENDER_CPP = (
-    SOURCE_DIR / "mtproto" / "instance" / "mtproto_concurrent_sender.cpp")
-SPECIAL_CONFIG_CPP = SOURCE_DIR / "mtproto" / "config" / "special_config_request.cpp"
-SPECIAL_CONFIG_H = SOURCE_DIR / "mtproto" / "config" / "special_config_request.h"
+    Path(__file__).resolve().parents[1] / "mtproto/mtproto_concurrent_sender.cpp")
+SPECIAL_CONFIG_CPP = Path(__file__).resolve().parents[1] / "mtproto/special_config_request.cpp"
+SPECIAL_CONFIG_H = Path(__file__).resolve().parents[1] / "mtproto/special_config_request.h"
 RSA_PUBLIC_KEY_CPP = (
     SOURCE_DIR / "mtproto" / "details" / "mtproto_rsa_public_key.cpp")
 WSS_SOCKET_CPP = SOURCE_DIR / "mtproto" / "proxy" / "wss" / "socket.cpp"
@@ -53,7 +53,7 @@ def test_auth_key_raw_byte_hatches_are_not_public_api():
     assert "[[nodiscard]] bytes::const_span data() const;" not in public_api
     assert "class Account;" in header
     assert "friend class ::Storage::Account;" in header
-    assert '#include "mtproto/auth/mtproto_auth_key.h"' in storage_account
+    assert '#include "mtproto/mtproto_auth_key.h"' in storage_account
     assert "EncryptionKey(bytes::make_vector(_localKey->_key))" in storage_account
     assert "_localKey->data()" not in storage_account
 
@@ -121,7 +121,7 @@ def test_dc_key_crypto_includes_auth_key_for_raw_aes_helpers():
 
     assert "aesIgeEncryptRaw(" in source
     assert "void aesIgeEncryptRaw(" in header
-    assert '#include "mtproto/auth/mtproto_auth_key.h"' in source
+    assert '#include "mtproto/mtproto_auth_key.h"' in source
 
 
 def test_dh_intermediate_secret_bytes_are_raii_cleansed():
@@ -289,7 +289,7 @@ def test_special_config_sets_transfer_timeout_before_sending():
 
 
 def test_special_config_loader_reset_is_queued_from_terminal_callback():
-    source = (SOURCE_DIR / "mtproto" / "config" / "config_loader.cpp"
+    source = (Path(__file__).resolve().parents[1] / "mtproto/config_loader.cpp"
         ).read_text(encoding="utf-8")
     body = function_body(source, "void ConfigLoader::createSpecialLoader()")
 

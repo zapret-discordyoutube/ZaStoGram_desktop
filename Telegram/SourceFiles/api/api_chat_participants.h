@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/timer.h"
 #include "data/data_chat_participant_status.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 class ApiWrap;
 class ChannelData;

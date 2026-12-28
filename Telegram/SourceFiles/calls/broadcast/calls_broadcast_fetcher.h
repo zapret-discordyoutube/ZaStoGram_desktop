@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "calls/broadcast/calls_broadcast_controller.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 namespace Calls::Broadcast {
 

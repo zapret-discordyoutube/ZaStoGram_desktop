@@ -61,8 +61,7 @@ def test_socket_snapshots_both_corrections_at_send_time():
     # that heard the time still reports none.
     receive = (SOURCE_DIR / "mtproto" / "session" / "private"
                / "receive.cpp").read_text(encoding="utf-8")
-    creator = (SOURCE_DIR / "mtproto" / "auth"
-               / "mtproto_dc_key_creator.cpp").read_text(encoding="utf-8")
+    creator = (Path(__file__).resolve().parents[1] / "mtproto/details/mtproto_dc_key_creator.cpp").read_text(encoding="utf-8")
     assert receive.count("NoteServerTimeReceived();") == 3
     assert creator.count("NoteServerTimeReceived();") == 1
     assert receive.count("base::unixtime::update(") == 3

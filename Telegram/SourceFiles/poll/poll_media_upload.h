@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "data/data_poll.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "storage/localimageloader.h"
 #include "ui/effects/radial_animation.h"
 #include "ui/widgets/buttons.h"

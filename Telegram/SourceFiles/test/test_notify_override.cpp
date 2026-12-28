@@ -20,7 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
-#include "mtproto/protocol/mtproto_serialized_request.h"
+#include "mtproto/details/mtproto_serialized_request.h"
 #include "test/test_agent.h"
 #include "test/test_log.h"
 #include "test/test_probe.h"

@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "history/admin_log/history_admin_log_filter_value.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "history/admin_log/history_admin_log_item.h"
 #include "tgw/tgw_scroll.h"
 #include "ui/controls/swipe_handler_data.h"

@@ -4,23 +4,23 @@ from pathlib import Path
 
 SOURCE_DIR = Path(__file__).resolve().parents[1]
 LANG = SOURCE_DIR.parent / "Resources" / "langs" / "lang.strings"
-INSTANCE_H = SOURCE_DIR / "mtproto" / "instance" / "mtp_instance.h"
-INSTANCE_CPP = SOURCE_DIR / "mtproto" / "instance" / "mtp_instance.cpp"
+INSTANCE_H = Path(__file__).resolve().parents[1] / "mtproto/mtp_instance.h"
+INSTANCE_CPP = Path(__file__).resolve().parents[1] / "mtproto/mtp_instance.cpp"
 SESSION_PRIVATE_CPP = (
     SOURCE_DIR / "mtproto" / "session" / "private" / "session_private.cpp")
 CONNECTION_STATUS_H = SOURCE_DIR / "mtproto" / "runtime" / "connection_status.h"
 CONNECTION_STATUS_CPP = SOURCE_DIR / "mtproto" / "runtime" / "connection_status.cpp"
 CONNECTION_STATUS_TYPES_H = (
     SOURCE_DIR / "mtproto" / "runtime" / "connection_status_types.h")
-ABSTRACT_CONNECTION_H = SOURCE_DIR / "mtproto" / "transport" / "connection_abstract.h"
+ABSTRACT_CONNECTION_H = Path(__file__).resolve().parents[1] / "mtproto/connection_abstract.h"
 STATUS_H = SOURCE_DIR / "mtproto" / "proxy" / "status.h"
 STATUS_CPP = SOURCE_DIR / "mtproto" / "proxy" / "status.cpp"
 CONTROL_CPP = SOURCE_DIR / "mtproto" / "proxy" / "control_plane.cpp"
 DIAGNOSTICS_CPP = SOURCE_DIR / "mtproto" / "proxy" / "diagnostics.cpp"
 RUNTIME_CPP = SOURCE_DIR / "mtproto" / "runtime" / "runtime_environment.cpp"
-TCP_CONNECTION_CPP = SOURCE_DIR / "mtproto" / "transport" / "connection_tcp.cpp"
-ABSTRACT_SOCKET_H = SOURCE_DIR / "mtproto" / "transport" / "details" / "mtproto_abstract_socket.h"
-ABSTRACT_SOCKET_CPP = SOURCE_DIR / "mtproto" / "transport" / "details" / "mtproto_abstract_socket.cpp"
+TCP_CONNECTION_CPP = Path(__file__).resolve().parents[1] / "mtproto/connection_tcp.cpp"
+ABSTRACT_SOCKET_H = Path(__file__).resolve().parents[1] / "mtproto/details/mtproto_abstract_socket.h"
+ABSTRACT_SOCKET_CPP = Path(__file__).resolve().parents[1] / "mtproto/details/mtproto_abstract_socket.cpp"
 CONNECTING_WIDGET_H = SOURCE_DIR / "window" / "window_connecting_widget.h"
 CONNECTING_WIDGET = SOURCE_DIR / "window" / "window_connecting_widget.cpp"
 

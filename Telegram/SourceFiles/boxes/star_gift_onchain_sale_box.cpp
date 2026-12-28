@@ -17,7 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_star_gift.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "settings/settings_credits_graphics.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/table_rows.h"

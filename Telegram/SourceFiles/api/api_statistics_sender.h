@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/timer.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 class ChannelData;
 class PeerData;

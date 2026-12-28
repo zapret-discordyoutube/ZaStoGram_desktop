@@ -5,7 +5,7 @@
 #include "main/main_account.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
-#include "mtproto/config/mtproto_dc_options.h"
+#include "mtproto/mtproto_dc_options.h"
 #include "settings/sections/settings_local_passcode.h"
 #include "settings/sections/settings_local_storage.h"
 #include "settings/sections/settings_main.h"

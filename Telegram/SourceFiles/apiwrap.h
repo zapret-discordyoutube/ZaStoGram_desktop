@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_common.h"
 #include "base/timer.h"
 #include "data/stickers/data_stickers_set.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 class TaskQueue;
 class HistoryItem;

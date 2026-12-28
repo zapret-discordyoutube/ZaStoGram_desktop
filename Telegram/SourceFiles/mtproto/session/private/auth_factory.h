@@ -7,8 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "mtproto/auth/mtproto_dc_key_creator.h"
-#include "mtproto/auth/mtproto_dc_key_binder.h"
+#include "mtproto/details/mtproto_dc_key_creator.h"
+#include "mtproto/details/mtproto_dc_key_binder.h"
 
 #include <memory>
 

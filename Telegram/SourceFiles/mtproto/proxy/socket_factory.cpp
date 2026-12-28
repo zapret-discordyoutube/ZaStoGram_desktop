@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/proxy/mtproxy/tls_socket.h"
 #include "mtproto/proxy/wss/socket.h"
 #include "mtproto/details/mtproto_web_proxy_socket.h"
-#include "mtproto/transport/details/mtproto_tcp_socket.h"
+#include "mtproto/details/mtproto_tcp_socket.h"
 #include "zsg_naive/zsg_naive_socket.h"
 
 namespace MTP::details {

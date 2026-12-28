@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/timer.h"
 #include "data/data_authorization.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 class ApiWrap;
 

@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "data/data_ai_compose_tones.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 class ApiWrap;
 class PeerData;

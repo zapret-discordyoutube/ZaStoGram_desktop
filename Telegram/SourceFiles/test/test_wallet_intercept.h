@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/weak_ptr.h"
-#include "mtproto/protocol/mtproto_serialized_request.h"
+#include "mtproto/details/mtproto_serialized_request.h"
 #include "test/test_probe.h"
 #include "test/test_rpc_fixture.h"
 

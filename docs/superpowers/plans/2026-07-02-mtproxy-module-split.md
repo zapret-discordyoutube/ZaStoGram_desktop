@@ -105,7 +105,7 @@ Run:
 ```bash
 mkdir -p Telegram/SourceFiles/mtproto/proxy
 git mv Telegram/SourceFiles/mtproto/mtproto_proxy_data.h Telegram/SourceFiles/mtproto/proxy/data.h
-git mv Telegram/SourceFiles/mtproto/mtproto_proxy_data.cpp Telegram/SourceFiles/mtproto/proxy/data.cpp
+git mv Telegram/SourceFiles/mtproto/mtproto_proxy_data.cpp Telegram/SourceFiles/mtproto/mtproto_proxy_data.cpp
 git mv Telegram/SourceFiles/mtproto/proxy_check.h Telegram/SourceFiles/mtproto/proxy/check.h
 git mv Telegram/SourceFiles/mtproto/proxy_check.cpp Telegram/SourceFiles/mtproto/proxy/check.cpp
 git mv Telegram/SourceFiles/mtproto/proxy_diagnostics.h Telegram/SourceFiles/mtproto/proxy/diagnostics.h
@@ -133,7 +133,7 @@ In `Telegram/CMakeLists.txt`, replace the old entries with:
 ```cmake
 mtproto/proxy/check.cpp
 mtproto/proxy/check.h
-mtproto/proxy/data.cpp
+mtproto/mtproto_proxy_data.cpp
 mtproto/proxy/data.h
 mtproto/proxy/diagnostics.cpp
 mtproto/proxy/diagnostics.h

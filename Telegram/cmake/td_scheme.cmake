@@ -25,8 +25,8 @@ PRIVATE
 
 nice_target_sources(td_scheme ${src_loc}
 PRIVATE
-    mtproto/protocol/mtproto_dump_to_text.cpp
-    mtproto/protocol/mtproto_dump_to_text.h
+    mtproto/details/mtproto_dump_to_text.cpp
+    mtproto/details/mtproto_dump_to_text.h
 )
 
 target_include_directories(td_scheme

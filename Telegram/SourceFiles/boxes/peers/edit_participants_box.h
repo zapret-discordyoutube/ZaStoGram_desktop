@@ -11,7 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/timer.h"
 #include "base/weak_ptr.h"
 #include "info/profile/info_profile_members_controllers.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 
 class PeerListStories;
 struct ChatAdminRightsInfo;

@@ -23,8 +23,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_session.h"
-#include "mtproto/instance/mtp_instance.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/mtp_instance.h"
+#include "mtproto/sender.h"
 #include "storage/file_upload.h"
 #include "storage/localimageloader.h"
 

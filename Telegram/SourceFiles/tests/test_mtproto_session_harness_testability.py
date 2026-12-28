@@ -6,7 +6,7 @@ ROOT = SOURCE_DIR.parents[1]
 CMAKE = ROOT / "Telegram" / "CMakeLists.txt"
 SESSION_DIR = SOURCE_DIR / "mtproto" / "session" / "private"
 
-SESSION_CPP = SOURCE_DIR / "mtproto" / "session" / "session.cpp"
+SESSION_CPP = Path(__file__).resolve().parents[1] / "mtproto/session.cpp"
 CONNECTION_CPP = SESSION_DIR / "connection.cpp"
 TRANSPORT_CPP = SESSION_DIR / "transport.cpp"
 TRANSPORT_H = SESSION_DIR / "transport.h"
@@ -69,14 +69,14 @@ def test_session_auth_factory_owns_bound_key_creator_creation():
 
 
 def test_session_runtime_bound_sources_include_complete_types():
-    assert '#include "mtproto/protocol/mtproto_serialized_request.h"' in read(
+    assert '#include "mtproto/details/mtproto_serialized_request.h"' in read(
         AUTH_FACTORY_CPP)
 
     connection = read(CONNECTION_CPP)
     assert ".context = static_cast<QObject*>(_owner.get())," in connection
 
     for path in (SESSION_CPP, AUTH_CPP, CONNECTION_CPP, TRANSPORT_CPP):
-        assert '#include "mtproto/instance/mtp_instance.h"' in read(path)
+        assert '#include "mtproto/mtp_instance.h"' in read(path)
 
     for path in (AUTH_CPP, CONNECTION_CPP, SEND_CPP, TRANSPORT_CPP):
         assert '#include "mtproto/proxy/diagnostics.h"' in read(path)

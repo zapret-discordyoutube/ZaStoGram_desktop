@@ -19,7 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_helpers.h"
 #include "history/history_view_highlight_manager.h"
 #include "history/history_view_top_toast.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "tgw/tgw_scroll.h"
 #include "ui/effects/message_sending_history.h"
 #include "ui/widgets/fields/input_field.h"

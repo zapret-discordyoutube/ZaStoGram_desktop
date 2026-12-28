@@ -13,7 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/abstract_box.h" // Ui::show().
 #include "calls/group/calls_choose_join_as.h"
 #include "calls/group/calls_group_call.h"
-#include "mtproto/auth/mtproto_dh_utils.h"
+#include "mtproto/mtproto_dh_utils.h"
 #include "calls/group/calls_group_common.h"
 #include "calls/group/calls_group_panel.h"
 #include "calls/group/calls_group_rtmp.h"
@@ -36,10 +36,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "media/audio/media_audio_track.h"
-#include "mtproto/files/dedicated_file_loader.h"
+#include "mtproto/dedicated_file_loader.h"
 #include "platform/platform_specific.h"
 #include "ui/toast/toast.h"
-#include "mtproto/config/mtproto_config.h"
+#include "mtproto/mtproto_config.h"
 #include "ui/boxes/confirm_box.h"
 
 #include <tgcalls/VideoCaptureInterface.h>

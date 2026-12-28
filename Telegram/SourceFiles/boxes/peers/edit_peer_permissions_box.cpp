@@ -21,7 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
-#include "mtproto/config/mtproto_config.h" // megagroupSizeMax
+#include "mtproto/mtproto_config.h" // megagroupSizeMax
 #include "settings/settings_common.h"
 #include "settings/settings_power_saving.h"
 #include "ui/controls/slider_tick_labels.h"

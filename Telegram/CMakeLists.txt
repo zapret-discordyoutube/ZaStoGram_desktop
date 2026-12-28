@@ -1965,17 +1965,17 @@ PRIVATE
     menu/menu_sponsored.h
     menu/menu_ttl_validator.cpp
     menu/menu_ttl_validator.h
-    mtproto/config/config_loader.cpp
-    mtproto/config/config_loader.h
-    mtproto/transport/connection_abstract.cpp
-    mtproto/transport/connection_abstract.h
-    mtproto/transport/connection_http.cpp
-    mtproto/transport/connection_http.h
+    mtproto/config_loader.cpp
+    mtproto/config_loader.h
+    mtproto/connection_abstract.cpp
+    mtproto/connection_abstract.h
+    mtproto/connection_http.cpp
+    mtproto/connection_http.h
     mtproto/runtime/connection_status.cpp
     mtproto/runtime/connection_status.h
     mtproto/runtime/connection_status_types.h
     mtproto/runtime/proxy_endpoint.h
-    mtproto/runtime/proxy_data.h
+    mtproto/mtproto_proxy_data.h
     mtproto/runtime/runtime_environment.cpp
     mtproto/runtime/runtime_environment.h
     mtproto/proxy/control_plane.cpp
@@ -1988,7 +1988,7 @@ PRIVATE
     mtproto/proxy/proxy_endpoint_context.h
     mtproto/proxy/capabilities.cpp
     mtproto/proxy/capabilities.h
-    mtproto/proxy/data.cpp
+    mtproto/mtproto_proxy_data.cpp
     mtproto/proxy/data.h
     mtproto/proxy/dns_resolver_cache.cpp
     mtproto/proxy/dns_resolver_cache.h
@@ -2016,16 +2016,16 @@ PRIVATE
     zsg_pathtest/pathtest_probe.h
     zsg_pathtest/pathtest_runner.cpp
     zsg_pathtest/pathtest_runner.h
-    mtproto/transport/connection_tcp.cpp
-    mtproto/transport/connection_tcp.h
+    mtproto/connection_tcp.cpp
+    mtproto/connection_tcp.h
     mtproto/core_types.h
     mtproto/dc_id.h
-    mtproto/files/dedicated_file_loader.cpp
-    mtproto/files/dedicated_file_loader.h
+    mtproto/dedicated_file_loader.cpp
+    mtproto/dedicated_file_loader.h
     mtproto/session/pause_state.cpp
     mtproto/session/pause_state.h
-    mtproto/instance/mtp_instance.cpp
-    mtproto/instance/mtp_instance.h
+    mtproto/mtp_instance.cpp
+    mtproto/mtp_instance.h
     mtproto/instance/request_registry.cpp
     mtproto/instance/request_registry.h
     mtproto/instance/rpc_error_handler.cpp
@@ -2061,10 +2061,10 @@ PRIVATE
     mtproto/proxy/mtproxy/tls_socket_utils.h
     mtproto/proxy/wss/socket.cpp
     mtproto/proxy/wss/socket.h
-    mtproto/instance/sender.h
-    mtproto/session/session.cpp
+    mtproto/sender.h
+    mtproto/session.cpp
     mtproto/session/session_delegate.h
-    mtproto/session/session.h
+    mtproto/session.h
     mtproto/session/session_role.h
     mtproto/session/session_state.h
     mtproto/session/options.h
@@ -2083,8 +2083,8 @@ PRIVATE
     mtproto/session/private/receive.cpp
     mtproto/session/private/send.cpp
     mtproto/session/private/session_private.h
-    mtproto/config/special_config_request.cpp
-    mtproto/config/special_config_request.h
+    mtproto/special_config_request.cpp
+    mtproto/special_config_request.h
     mtproto/type_utils.h
     mtproto/details/mtproto_web_proxy_socket.cpp
     mtproto/details/mtproto_web_proxy_socket.h

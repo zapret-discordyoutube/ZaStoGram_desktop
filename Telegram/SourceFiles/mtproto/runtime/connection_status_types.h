@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "mtproto/runtime/proxy_data.h"
+#include "mtproto/mtproto_proxy_data.h"
 
 #include <compare>
 #include <optional>

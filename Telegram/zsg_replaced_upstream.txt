@@ -1,0 +1,14 @@
+# Files of Telegram that ZaStoGram replaces with its own code. They stay as they are and are not compiled, so that a merge
+# does not stop at them. When Telegram changes one (the blob differs), carry the change over to the folder named after it.
+01a90cba278658b5bc180a24b211b50e6b4d01e0 Telegram/SourceFiles/core/proxy_rotation_manager.cpp mtproto/proxy (rotation)
+c1fee276961c4f98e21ab2a8e495a1d687672804 Telegram/SourceFiles/core/proxy_rotation_manager.h mtproto/proxy (rotation)
+02217c3bc03aec481b5ef19c51c99956013ed9d0 Telegram/SourceFiles/mtproto/connection_resolving.cpp mtproto/transport
+df666975de4620255ac9ce3c010eb4aa3d438b76 Telegram/SourceFiles/mtproto/connection_resolving.h mtproto/transport
+640c328dc9b4fd33937cf3804aa8e8ee6d58c4d6 Telegram/SourceFiles/mtproto/details/mtproto_tls_socket.cpp mtproto/transport
+10795124a4879606aa2787f73b03098c46435b23 Telegram/SourceFiles/mtproto/details/mtproto_tls_socket.h mtproto/transport
+9593197e8a7ba0753932666c3ada4652b0ef6b54 Telegram/SourceFiles/mtproto/proxy_check.cpp mtproto/proxy
+1cbfb15fd2cae6f92f49a4c4d999a30b00073780 Telegram/SourceFiles/mtproto/proxy_check.h mtproto/proxy
+12e8d848214b547bf28a7b3fa5357601b83dba7c Telegram/SourceFiles/mtproto/session_private.cpp mtproto/session
+d4395bebdaf42c62d1c16abfe5e0593d7dfc0938 Telegram/SourceFiles/mtproto/session_private.h mtproto/session
+46cf0d17d8baec2c2bc3d1398cf65ec1ede84fe5 Telegram/SourceFiles/mtproto/facade.cpp mtproto/session/pause_state.cpp
+fa8752ff9ac6901e7c46d1de953e47b5f42aa6c1 Telegram/SourceFiles/mtproto/facade.h mtproto/dc_id.h

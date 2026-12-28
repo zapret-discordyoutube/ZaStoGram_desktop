@@ -110,7 +110,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_checked_action.h"
 #include "media/audio/media_audio_capture.h"
 #include "menu/menu_send.h"
-#include "mtproto/config/mtproto_config.h"
+#include "mtproto/mtproto_config.h"
 #include "settings/sections/settings_premium.h"
 #include "storage/storage_account.h"
 #include "support/support_common.h"

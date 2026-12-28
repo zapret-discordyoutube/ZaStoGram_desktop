@@ -9,7 +9,7 @@ CONNECTION_CPP = SOURCE_DIR / "mtproto" / "session" / "private" / "connection.cp
 TRANSPORT_CPP = SOURCE_DIR / "mtproto" / "session" / "private" / "transport.cpp"
 CHECK_CPP = SOURCE_DIR / "mtproto" / "proxy" / "check.cpp"
 DIAL_PACER_CPP = SOURCE_DIR / "mtproto" / "proxy" / "dial_pacer.cpp"
-TCP_CONNECTION_CPP = SOURCE_DIR / "mtproto" / "transport" / "connection_tcp.cpp"
+TCP_CONNECTION_CPP = Path(__file__).resolve().parents[1] / "mtproto/connection_tcp.cpp"
 
 
 def test_session_bypasses_endpoint_admission_and_local_cooldown():

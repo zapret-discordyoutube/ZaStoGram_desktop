@@ -11,7 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/openssl_help.h"
 #include "base/random.h"
 #include "core/version.h"
-#include "mtproto/auth/mtproto_auth_key.h"
+#include "mtproto/mtproto_auth_key.h"
 
 #include <crl/crl_object_on_thread.h>
 #include <openssl/core_names.h>

@@ -12,7 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/core_settings_proxy.h"
 #include "mtproto/proxy/check.h"
 #include "mtproto/proxy/data.h"
-#include "mtproto/transport/connection_abstract.h"
+#include "mtproto/connection_abstract.h"
 
 #include <optional>
 

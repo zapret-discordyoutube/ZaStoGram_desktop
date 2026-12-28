@@ -18,7 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
 #include "media/audio/media_audio.h"
-#include "mtproto/config/mtproto_config.h"
+#include "mtproto/mtproto_config.h"
 #include "mtproto/runtime/runtime_environment.h"
 #include "main/main_account_archive.h"
 #include "storage/localstorage.h"

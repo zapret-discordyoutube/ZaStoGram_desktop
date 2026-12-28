@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "mtproto/transport/connection_abstract.h"
+#include "mtproto/connection_abstract.h"
 
 namespace MTP::details {
 

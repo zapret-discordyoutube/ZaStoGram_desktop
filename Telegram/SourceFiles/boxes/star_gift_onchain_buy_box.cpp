@@ -27,7 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_tag.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
-#include "mtproto/instance/sender.h"
+#include "mtproto/sender.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/table_rows.h"
 #include "ui/controls/ton_common.h"

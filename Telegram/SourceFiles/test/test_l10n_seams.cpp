@@ -9,8 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #if defined _DEBUG || defined TDESKTOP_RELEASE_TEST_HARNESS
 
-#include "mtproto/instance/mtp_instance.h"
-#include "mtproto/auth/mtproto_auth_key.h"
+#include "mtproto/mtp_instance.h"
+#include "mtproto/mtproto_auth_key.h"
 #include "test/test_log.h"
 
 #include <QtCore/QTime>

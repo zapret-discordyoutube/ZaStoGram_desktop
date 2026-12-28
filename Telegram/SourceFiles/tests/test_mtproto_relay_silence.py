@@ -95,7 +95,7 @@ def test_session_reports_silence_and_recovers_temporary_key():
     assert "&AbstractConnection::handshakeProgress" not in append
     assert "SessionTransport::onHandshakeProgress(" not in session
     assert (
-        '#include "mtproto/transport/details/mtproto_abstract_socket.h"'
+        '#include "mtproto/details/mtproto_abstract_socket.h"'
         in connection)
     assert "transportReady();" not in connected
     assert "reportMtproxyConnectionUsable" not in connected
