@@ -33,7 +33,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
-#include "zsg_privacy_blur/privacy_blur.h"
 
 #include <QtGui/QPainter>
 
@@ -323,19 +322,17 @@ void ForwardPanel::paint(
 			.elisionLines = 1,
 		});
 	p.setPen(st::historyComposeAreaFg);
-	Zsg::PrivacyBlur::Paint(p, QRect(x, y + st::msgReplyPadding.top() + st::msgServiceNameFont->height, available, st::normalFont->height), QRect(x, y, available, st::historyReplyHeight), [&](QPainter &q) {
-		_text.draw(q, {
-			.position = QPoint(
-				x,
-				y + st::msgReplyPadding.top() + st::msgServiceNameFont->height),
-			.availableWidth = available,
-			.palette = &st::historyComposeAreaPalette,
-			.spoiler = Ui::Text::DefaultSpoilerCache(),
-			.now = now,
-			.pausedEmoji = paused || On(PowerSaving::kEmojiChat),
-			.pausedSpoiler = pausedSpoiler,
-			.elisionLines = 1,
-		});
+	_text.draw(p, {
+		.position = QPoint(
+			x,
+			y + st::msgReplyPadding.top() + st::msgServiceNameFont->height),
+		.availableWidth = available,
+		.palette = &st::historyComposeAreaPalette,
+		.spoiler = Ui::Text::DefaultSpoilerCache(),
+		.now = now,
+		.pausedEmoji = paused || On(PowerSaving::kEmojiChat),
+		.pausedSpoiler = pausedSpoiler,
+		.elisionLines = 1,
 	});
 }
 

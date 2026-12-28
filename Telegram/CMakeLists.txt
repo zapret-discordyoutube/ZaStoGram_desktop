@@ -2008,8 +2008,8 @@ PRIVATE
     zsg_naive/zsg_naive_socket.h
     zsg_naive/zsg_warp.cpp
     zsg_naive/zsg_warp.h
-    zsg_privacy_blur/privacy_blur.cpp
-    zsg_privacy_blur/privacy_blur.h
+    zsg_notification_pixels/notification_pixels.cpp
+    zsg_notification_pixels/notification_pixels.h
     zsg_pathtest/pathtest_core.cpp
     zsg_pathtest/pathtest_core.h
     zsg_pathtest/pathtest_probe.cpp

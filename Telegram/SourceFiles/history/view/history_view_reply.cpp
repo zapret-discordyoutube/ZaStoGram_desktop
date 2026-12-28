@@ -40,7 +40,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_chat.h"
 #include "styles/style_dialogs.h"
 #include "styles/style_polls.h"
-#include "zsg_privacy_blur/privacy_blur.h"
 
 namespace HistoryView {
 namespace {
@@ -1055,18 +1054,16 @@ void Reply::paint(
 					copy->linkFg = owned->color();
 					replyToTextPalette = &*copy;
 				}
-				Zsg::PrivacyBlur::Paint(p, QRect(textLeft, textTop, textw, y + _height - textTop), rect, [&](QPainter &q) {
-					_text.draw(q, {
-						.position = { textLeft, textTop },
-						.geometry = textGeometry(textw, firstLineSkip),
-						.palette = replyToTextPalette,
-						.spoiler = Ui::Text::DefaultSpoilerCache(),
-						.now = context.now,
-						.pausedEmoji = (context.paused
-							|| On(PowerSaving::kEmojiChat)),
-						.pausedSpoiler = pausedSpoiler,
-						.elisionLines = 1,
-					});
+				_text.draw(p, {
+					.position = { textLeft, textTop },
+					.geometry = textGeometry(textw, firstLineSkip),
+					.palette = replyToTextPalette,
+					.spoiler = Ui::Text::DefaultSpoilerCache(),
+					.now = context.now,
+					.pausedEmoji = (context.paused
+						|| On(PowerSaving::kEmojiChat)),
+					.pausedSpoiler = pausedSpoiler,
+					.elisionLines = 1,
 				});
 			}
 		} else {

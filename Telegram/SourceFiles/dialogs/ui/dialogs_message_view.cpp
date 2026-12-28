@@ -7,7 +7,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/ui/dialogs_message_view.h"
 
-#include "zsg_privacy_blur/privacy_blur.h"
 #include "core/ui_integration.h"
 #include "dialogs/ui/dialogs_layout.h"
 #include "dialogs/ui/dialogs_topics_view.h"
@@ -430,14 +429,6 @@ void MessageView::paint(
 		const QRect &geometry,
 		const PaintContext &context) const {
 	if (geometry.isEmpty()) {
-		return;
-	}
-	// ZaStoGram: blurred until the cursor is over the row, that starts at zero.
-	const auto row = geometry.marginsAdded(
-		{ geometry.x(), std::max(geometry.y(), 0), 0, 0 });
-	if (Zsg::PrivacyBlur::Intercept(p, geometry, row, [&](QPainter &q) {
-		paint(q, geometry, context);
-	})) {
 		return;
 	}
 	_lastPaintGeometry = geometry;

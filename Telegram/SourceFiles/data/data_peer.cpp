@@ -7,7 +7,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_peer.h"
 
-#include "zsg_privacy_blur/privacy_blur.h"
 #include "api/api_chat_participants.h"
 #include "api/api_sensitive_content.h"
 #include "apiwrap.h"
@@ -484,12 +483,7 @@ void PeerData::paintUserpic(
 		cloud ? nullptr : ensureEmptyUserpic().get(),
 		size * ratio,
 		context.shape);
-	const auto target = QRect(context.position, QSize(size, size));
-	if (cloud) { // ZaStoGram: a photo is blurred until the cursor is over it.
-		Zsg::PrivacyBlur::PaintUserpic(p, target, view.cached);
-		return;
-	}
-	p.drawImage(target, view.cached);
+	p.drawImage(QRect(context.position, QSize(size, size)), view.cached);
 }
 
 void PeerData::loadUserpic() {

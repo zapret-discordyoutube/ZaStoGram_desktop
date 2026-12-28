@@ -234,7 +234,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_iv.h"
 #include "styles/style_layers.h"
 #include "styles/style_window.h"
-#include "zsg_privacy_blur/privacy_blur.h"
 
 #include <QtGui/QWindow>
 #include <QtCore/QFileInfo>
@@ -12691,24 +12690,22 @@ void HistoryWidget::drawField(QPainter &p, const QRect &rect) {
 						});
 				}
 				p.setPen(st::historyComposeAreaFg);
-				Zsg::PrivacyBlur::Paint(p, QRect(replyLeft, backy + st::msgReplyPadding.top() + st::msgServiceNameFont->height, width() - replyLeft - _fieldBarCancel->width() - st::msgReplyPadding.right(), st::normalFont->height), QRect(replyLeft, backy, width() - replyLeft - _fieldBarCancel->width(), st::historyReplyHeight), [&](QPainter &q) {
-					_replyEditMsgText.draw(q, {
-						.position = QPoint(
-							replyLeft,
-							st::msgReplyPadding.top()
-								+ st::msgServiceNameFont->height
-								+ backy),
-						.availableWidth = width()
-							- replyLeft
-							- _fieldBarCancel->width()
-							- st::msgReplyPadding.right(),
-						.palette = &st::historyComposeAreaPalette,
-						.spoiler = Ui::Text::DefaultSpoilerCache(),
-						.now = now,
-						.pausedEmoji = paused || On(PowerSaving::kEmojiChat),
-						.pausedSpoiler = pausedSpoiler,
-						.elisionLines = 1,
-					});
+				_replyEditMsgText.draw(p, {
+					.position = QPoint(
+						replyLeft,
+						st::msgReplyPadding.top()
+							+ st::msgServiceNameFont->height
+							+ backy),
+					.availableWidth = width()
+						- replyLeft
+						- _fieldBarCancel->width()
+						- st::msgReplyPadding.right(),
+					.palette = &st::historyComposeAreaPalette,
+					.spoiler = Ui::Text::DefaultSpoilerCache(),
+					.now = now,
+					.pausedEmoji = paused || On(PowerSaving::kEmojiChat),
+					.pausedSpoiler = pausedSpoiler,
+					.elisionLines = 1,
 				});
 			}
 		} else {

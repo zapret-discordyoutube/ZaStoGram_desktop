@@ -46,7 +46,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/notifications_manager_default.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
-#include "zsg_privacy_blur/privacy_blur.h"
+#include "zsg_notification_pixels/notification_pixels.h"
 
 #include <QtGui/QWindow>
 #include <QtGui/QGuiApplication>
@@ -281,7 +281,7 @@ void System::setManager(Fn<std::unique_ptr<Manager>()> create) {
 	});
 
 	if (((Core::App().settings().nativeNotifications()
-				&& !Zsg::PrivacyBlur::Enabled()) // ZaStoGram: a system notification cannot be blurred.
+				&& !Zsg::NotificationPixels::Enabled()) // ZaStoGram: a system notification cannot be pixelated.
 				|| nativeEnforced())
 			&& Platform::Notifications::Supported()) {
 		if (_manager->type() == ManagerType::Native) {

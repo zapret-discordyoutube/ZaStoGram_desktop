@@ -7,7 +7,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_message.h"
 
-#include "zsg_privacy_blur/privacy_blur.h"
 #include "api/api_suggest_post.h"
 #include "api/api_transcribes.h"
 #include "base/qt/qt_key_modifiers.h"
@@ -3111,12 +3110,6 @@ void Message::paintText(
 		QRect &trect,
 		const PaintContext &context) const {
 	if (!hasVisibleText()) {
-		return;
-	}
-	const auto blur = trect; // ZaStoGram: blurred until the cursor is over it.
-	if (Zsg::PrivacyBlur::Intercept(p, blur, blur, [&](QPainter &q) {
-		paintText(q, trect, context);
-	})) {
 		return;
 	}
 	const auto stm = context.messageStyle();
