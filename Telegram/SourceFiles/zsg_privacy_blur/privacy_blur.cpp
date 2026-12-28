@@ -55,7 +55,7 @@ public:
 		auto i = _regions.find(widget);
 		if (i == _regions.end()) {
 			i = _regions.insert(widget, {});
-			connect(widget, &QObject::destroyed, this, [=] {
+			connect(widget, &QObject::destroyed, this, [=, this] {
 				_regions.remove(widget);
 			});
 		}

@@ -3,6 +3,8 @@
 
 #include "base/basic_types.h"
 
+#include <QtCore/QRect>
+
 #include <vector>
 
 class QImage;
