@@ -45,6 +45,7 @@ public:
 
 	[[nodiscard]] Fn<void(gsl::span<const int16>)> tap() const;
 	void lock();
+	void restoreDraft(const QByteArray &bytes, rpl::lifetime &lifetime);
 	void stop();
 	[[nodiscard]] float64 resume();
 	void pick(const QString &base);
@@ -59,6 +60,10 @@ public:
 	[[nodiscard]] bool automatic() const;
 	[[nodiscard]] QString variant() const;
 	[[nodiscard]] bool finished() const;
+	[[nodiscard]] bool succeeded() const;
+	[[nodiscard]] bool overflowed() const;
+	[[nodiscard]] crl::time stoppedAt() const;
+	[[nodiscard]] crl::time finishedAt() const;
 
 private:
 	struct Job {
@@ -135,6 +140,8 @@ private:
 	rpl::event_stream<> _updates;
 	SingleQueuedInvokation _notify;
 	uint64 _generation = 0;
+	crl::time _stoppedAt = 0;
+	crl::time _finishedAt = 0;
 	int _from = 0;
 	int _committed = 0;
 	int _checkedSize = 0;

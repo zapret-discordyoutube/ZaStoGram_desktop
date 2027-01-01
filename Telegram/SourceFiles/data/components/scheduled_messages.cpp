@@ -82,6 +82,9 @@ constexpr auto kRequestTimeLimit = 60 * crl::time(1000);
 			data.vreply_to() ? *data.vreply_to() : MTPMessageReplyHeader(),
 			data.vdate(),
 			data.vmessage(),
+			(data.vtranscription_timestamps()
+				? *data.vtranscription_timestamps()
+				: MTPVector<MTPTranscriptionTimestamp>()),
 			data.vmedia() ? *data.vmedia() : MTPMessageMedia(),
 			data.vreply_markup() ? *data.vreply_markup() : MTPReplyMarkup(),
 			(data.ventities()
@@ -267,6 +270,7 @@ void ScheduledMessages::sendNowSimpleMessage(
 			replyHeader,
 			update.vdate(),
 			MTP_string(local->originalText().text),
+			MTPVector<MTPTranscriptionTimestamp>(), // transcription_timestamps
 			MTP_messageMediaEmpty(),
 			MTPReplyMarkup(),
 			Api::EntitiesToMTP(
@@ -488,7 +492,8 @@ Data::MessagesSlice ScheduledMessages::list(
 
 void ScheduledMessages::request(not_null<History*> history) {
 	const auto peer = history->peer;
-	if (peer->isBroadcast() && !Data::CanSendAnything(peer)) {
+	if (peer->isSecretChat()
+		|| (peer->isBroadcast() && !Data::CanSendAnything(peer))) {
 		return;
 	}
 	auto &request = _requests[history];

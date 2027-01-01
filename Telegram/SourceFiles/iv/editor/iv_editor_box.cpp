@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtCore/QDir>
 
+#include "api/api_updates.h"
 #include "base/qt/qt_key_modifiers.h"
 #include "base/algorithm.h"
 #include "base/event_filter.h"
@@ -32,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/editor/iv_editor_widget.h"
 #include "iv/editor/iv_editor_window.h"
 #include "lang/lang_keys.h"
+#include "main/main_session.h"
 #include "menu/menu_checked_action.h"
 #include "menu/menu_send_details.h"
 #include "ui/boxes/confirm_box.h"
@@ -1807,7 +1809,8 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 			}
 		});
 	}
-	if (!base::options::value<bool>(Ui::kOptionHideAiButton)) {
+	if (!descriptor.simpleTextOnly
+		&& !base::options::value<bool>(Ui::kOptionHideAiButton)) {
 		const auto session = descriptor.session;
 		_aiPill = object_ptr<ToolbarPill>(
 			_bottom.data(),
@@ -1941,9 +1944,10 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 		const auto session = descriptor.session;
 		const auto state = _state;
 		const auto editor = not_null<Widget*>(_editor.data());
+		const auto simpleOnly = descriptor.simpleTextOnly;
 		const auto premium = lock->lifetime().make_state<bool>(true);
 		const auto refresh = [=] {
-			const auto locked = !*premium
+			const auto locked = !simpleOnly && !*premium
 				&& !state->articleEmpty()
 				&& !Iv::CanSerializeAsSimple(state->richPage(), session);
 			lock->setVisible(locked);
@@ -2004,6 +2008,18 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 				}
 			}
 		}
+	}, _lifetime);
+
+	const auto updates = &descriptor.session->updates();
+	rpl::single(
+		updates->simRestricted()
+	) | rpl::then(
+		updates->simRestrictionChanges()
+	) | rpl::on_next([=](bool restricted) {
+		if (restricted) {
+			editor->releaseKeyboard();
+		}
+		window->setDisabled(restricted);
 	}, _lifetime);
 
 	layout();
@@ -2472,7 +2488,7 @@ void WindowHost::Impl::discard() {
 }
 
 void WindowHost::Impl::submit() {
-	if (!_editor) {
+	if (!_editor || !_window->isEnabled()) {
 		return;
 	}
 	if (_editor->commitInlineField() == State::ApplyResult::Failed) {

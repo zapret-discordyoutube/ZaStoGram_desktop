@@ -37,10 +37,21 @@ MessagesSearchMerged::MessagesSearchMerged(not_null<History*> history)
 
 	_apiSearch.messagesFounds(
 	) | rpl::on_next([=](const FoundMessages &data) {
-		if (data.nextToken == _concatedFound.nextToken) {
+		const auto from = int(_concatedFound.messages.size());
+		if (data.localHasMore) {
+			if (data.localContinuation) {
+				addFound(data);
+				_concatedFound.total = data.total;
+				_concatedFound.localHasMore = data.localHasMore;
+				_nextFounds.fire_copy(from);
+			} else {
+				_concatedFound = data;
+				_newFounds.fire({});
+			}
+		} else if (data.nextToken == _concatedFound.nextToken) {
 			addFound(data);
 			checkFull(data);
-			_nextFounds.fire({});
+			_nextFounds.fire_copy(from);
 		} else {
 			_concatedFound = data;
 			checkFull(data);
@@ -51,11 +62,12 @@ MessagesSearchMerged::MessagesSearchMerged(not_null<History*> history)
 	if (_migratedSearch) {
 		_migratedSearch->messagesFounds(
 		) | rpl::on_next([=](const FoundMessages &data) {
+			const auto from = int(_concatedFound.messages.size());
 			if (_isFull) {
 				addFound(data);
 			}
 			if (data.nextToken == _migratedFirstFound.nextToken) {
-				_nextFounds.fire({});
+				_nextFounds.fire_copy(from);
 			} else {
 				_migratedFirstFound = data;
 				checkWaitingForTotal();
@@ -78,6 +90,11 @@ void MessagesSearchMerged::addFound(const FoundMessages &data) {
 
 const FoundMessages &MessagesSearchMerged::messages() const {
 	return _concatedFound;
+}
+
+bool MessagesSearchMerged::canLoadMore() const {
+	return _concatedFound.localHasMore.value_or(
+		int(_concatedFound.messages.size()) != _concatedFound.total);
 }
 
 const MessagesSearch::Request &MessagesSearchMerged::request() const {
@@ -109,11 +126,34 @@ void MessagesSearchMerged::searchMore() {
 	}
 }
 
+std::optional<int> MessagesSearchMerged::removeFound(FullMsgId id) {
+	const auto remove = [&](FoundMessages &found) -> std::optional<int> {
+		auto &messages = found.messages;
+		const auto i = ranges::find(messages, id);
+		if (i == end(messages)) {
+			return std::nullopt;
+		}
+		const auto index = int(i - begin(messages));
+		messages.erase(i);
+		--found.total;
+		return index;
+	};
+	const auto index = remove(_concatedFound);
+	const auto migratedIndex = remove(_migratedFirstFound);
+	if (_waitingForTotal) {
+		return std::nullopt;
+	} else if (index || !migratedIndex) {
+		return index;
+	}
+	--_concatedFound.total;
+	return _concatedFound.total - _migratedFirstFound.total + *migratedIndex;
+}
+
 rpl::producer<> MessagesSearchMerged::newFounds() const {
 	return _newFounds.events();
 }
 
-rpl::producer<> MessagesSearchMerged::nextFounds() const {
+rpl::producer<int> MessagesSearchMerged::nextFounds() const {
 	return _nextFounds.events();
 }
 

@@ -96,11 +96,13 @@ struct HistoryItemCommonFields {
 	BusinessShortcutId shortcutId = 0;
 	int starsPaid = 0;
 	UserId viaBotId = 0;
+	QString viaBotName;
 	QString postAuthor;
 	uint64 groupedId = 0;
 	EffectId effectId = 0;
 	HistoryMessageMarkupData markup;
 	HistoryMessageSuggestInfo suggest;
+	HistoryTranscription transcription;
 	bool ignoreForwardFrom = false;
 	bool ignoreForwardCaptions = false;
 	bool mediaSpoiler = false;
@@ -258,6 +260,7 @@ public:
 	void invalidateChatListEntry();
 
 	void destroy();
+	void wipeText();
 	[[nodiscard]] bool out() const {
 		return _flags & MessageFlag::Outgoing;
 	}
@@ -396,6 +399,8 @@ public:
 	[[nodiscard]] bool isRegular() const;
 	[[nodiscard]] bool isUploading() const;
 	void sendFailed();
+
+	void markSent();
 	[[nodiscard]] int viewsCount() const;
 	[[nodiscard]] int repliesCount() const;
 	[[nodiscard]] bool repliesAreComments() const;
@@ -496,6 +501,7 @@ public:
 		MsgId replyTo,
 		MsgId replyToTop,
 		bool isForumPost);
+	void applyReplyTo(MsgId replyTo);
 	void setPostAuthor(const QString &author);
 	void setRealId(MsgId newId);
 	void markEphemeralSent();
@@ -515,6 +521,7 @@ public:
 	[[nodiscard]] bool canStopPoll() const;
 	[[nodiscard]] bool forbidsForward() const;
 	[[nodiscard]] bool forbidsSaving() const;
+	[[nodiscard]] bool isSecretCoveredMedia() const;
 	[[nodiscard]] bool allowsSendNow() const;
 	[[nodiscard]] bool allowsReschedule() const;
 	[[nodiscard]] bool allowsForward() const;
@@ -554,6 +561,11 @@ public:
 		Data::PaidReactionSend send,
 		bool success);
 	void updateReactionsUnknown();
+	[[nodiscard]] auto reactionParticipantsHandler(
+		const Data::ReactionId &filter)
+		-> Fn<void(const MTPDmessages_messageReactionsList&)>;
+	[[nodiscard]] auto reactionParticipants(const Data::ReactionId &id) const
+		-> const std::vector<not_null<PeerData*>> &;
 	[[nodiscard]] auto reactions() const
 		-> const std::vector<Data::MessageReaction> &;
 	[[nodiscard]] auto reactionsWithLocal() const
@@ -702,6 +714,7 @@ public:
 	[[nodiscard]] TimeId ttlDestroyAt() const {
 		return _ttlDestroyAt;
 	}
+	void applyTTL(TimeId destroyAt);
 
 	[[nodiscard]] int boostsApplied() const {
 		return _boostsApplied;
@@ -729,6 +742,9 @@ private:
 		const TextWithEntities &textWithEntities) const;
 	void detectTextLinks(const TextWithEntities &textWithEntities);
 	void setTextValue(TextWithEntities text, bool force = false);
+	void setTextOrTranscription(
+		TextWithEntities text,
+		HistoryTranscription transcription);
 	[[nodiscard]] bool isTooOldForEdit(TimeId now) const;
 
 	[[nodiscard]] bool checkDiscussionLink(ChannelId id) const;
@@ -736,7 +752,8 @@ private:
 		const TextWithEntities &textWithEntities,
 		const MTPMessageMedia *media,
 		std::shared_ptr<const Iv::RichPage> richPage,
-		std::shared_ptr<const Iv::RichPage> preservedFullPage = nullptr);
+		std::shared_ptr<const Iv::RichPage> preservedFullPage = nullptr,
+		HistoryTranscription transcription = {});
 
 	void setReplyMarkup(
 		HistoryMessageMarkupData &&markup,
@@ -806,8 +823,6 @@ private:
 	void createServiceFromMtp(const MTPDmessageService &message);
 	void applyTTL(const MTPDmessage &data);
 	void applyTTL(const MTPDmessageService &data);
-
-	void applyTTL(TimeId destroyAt);
 
 	// For an invoice button we replace the button text with a "Receipt" key.
 	// It should show the receipt for the payed invoice. Still let mobile apps do that.

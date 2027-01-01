@@ -87,6 +87,8 @@ public:
 	[[nodiscard]] ChatFilter withId(FilterId id) const;
 	[[nodiscard]] ChatFilter withTitle(ChatFilterTitle title) const;
 	[[nodiscard]] ChatFilter withColorIndex(std::optional<uint8>) const;
+	[[nodiscard]] ChatFilter withSecretPinnedFrom(
+		const ChatFilter &local) const;
 	[[nodiscard]] ChatFilter withChatlist(
 		bool chatlist,
 		bool hasMyLinks) const;
@@ -238,6 +240,11 @@ public:
 	void apply(const MTPUpdate &update);
 	void set(ChatFilter filter);
 	void remove(FilterId id);
+	[[nodiscard]] std::weak_ptr<const ChatFilter> removeTemporarily(
+		FilterId id);
+	void finishRemoval(
+		const std::weak_ptr<const ChatFilter> &removed,
+		std::optional<int> restoreAt = std::nullopt);
 	void moveAllToFront();
 	[[nodiscard]] const std::vector<ChatFilter> &list() const;
 	[[nodiscard]] Tabs tabs() const {
@@ -318,6 +325,8 @@ private:
 	void received(const QVector<MTPDialogFilter> &list);
 	bool applyOrder(const QVector<MTPint> &order);
 	bool applyChange(ChatFilter &filter, ChatFilter &&updated);
+	[[nodiscard]] ChatFilter withLocalSecretPinned(
+		ChatFilter parsed) const;
 	void applyInsert(ChatFilter filter, int position);
 	void applyRemove(int position);
 
@@ -331,6 +340,7 @@ private:
 	const not_null<Session*> _owner;
 
 	std::vector<ChatFilter> _list;
+	base::flat_map<FilterId, std::shared_ptr<const ChatFilter>> _removed;
 	base::flat_map<FilterId, std::unique_ptr<Dialogs::MainList>> _chatsLists;
 	rpl::event_stream<> _listChanged;
 	rpl::event_stream<FilterId> _isChatlistChanged;

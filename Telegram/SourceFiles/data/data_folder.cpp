@@ -53,9 +53,12 @@ constexpr auto kShowChatNamesCount = 8;
 		return {};
 	}
 
+	const auto chats = folder->chatsList();
+	const auto &all = chats->indexed()->all();
+	const auto hidden = all.fullSize() - all.size();
 	const auto count = std::max(
 		int(list.size()),
-		folder->chatsList()->fullSize().current());
+		chats->fullSize().current() - hidden);
 
 	const auto throwAwayLastName = (list.size() > 1)
 		&& (count == list.size() + 1);
@@ -66,9 +69,12 @@ constexpr auto kShowChatNamesCount = 8;
 	);
 	const auto wrapName = [](not_null<History*> history) {
 		const auto name = history->peer->name();
+		const auto unread = !history->pendingClear()
+			&& !history->pendingRemoval()
+			&& history->chatListBadgesState().unread;
 		return st::wrap_rtl(TextWithEntities{
 			.text = name,
-			.entities = (history->chatListBadgesState().unread
+			.entities = (unread
 				? EntitiesInText{
 					{ EntityType::Semibold, 0, int(name.size()), QString() },
 					{ EntityType::Colorized, 0, int(name.size()), QString() },
@@ -127,10 +133,11 @@ Folder::Folder(not_null<Session*> owner, FolderId id)
 
 	_chatsList.setAllAreMuted(true);
 
-	_chatsList.unreadStateChanges(
-	) | rpl::filter([=] {
-		return inChatList();
-	}) | rpl::on_next([=](const Dialogs::UnreadState &old) {
+	_chatsList.visibleUnreadStateValue(
+	) | rpl::combine_previous(
+	) | rpl::filter([=] { return inChatList(); }) | rpl::on_next([=](
+			const Dialogs::UnreadState &old,
+			const Dialogs::UnreadState &) {
 		++_chatListViewVersion;
 		notifyUnreadStateChange(old);
 	}, _lifetime);
@@ -157,7 +164,7 @@ void Folder::indexNameParts() {
 }
 
 void Folder::registerOne(not_null<History*> history) {
-	if (_chatsList.indexed()->size() == 1) {
+	if (_chatsList.indexed()->all().fullSize() == 1) {
 		updateChatListSortPosition();
 		if (!_chatsList.cloudUnreadKnown()) {
 			owner().histories().requestDialogEntry(this);
@@ -357,7 +364,24 @@ void Folder::applyDialog(const MTPDdialogFolder &data) {
 		const auto fullId = FullMsgId(peerId, data.vtop_message().v);
 		history->setFolder(this, owner().message(fullId));
 	} else {
+		auto entries = std::vector<not_null<Dialogs::Entry*>>();
+		auto local = std::vector<not_null<History*>>();
+		for (const auto &row : *_chatsList.indexed()) {
+			entries.push_back(row->entry());
+			if (const auto history = row->history()) {
+				if (history->peer->isSecretChat()) {
+					local.push_back(history);
+				}
+			}
+		}
+		for (const auto &entry : entries | ranges::views::reverse) {
+			entry->removeFromChatList(FilterId(), &_chatsList);
+		}
 		_chatsList.clear();
+		for (const auto &history : local) {
+			history->updateChatListExistence();
+		}
+		reorderLastHistories();
 		updateChatListExistence();
 	}
 	if (_chatsList.indexed()->size() < kLoadedChatsMinCount) {
@@ -382,12 +406,12 @@ bool Folder::shouldBeInChatList() const {
 }
 
 Dialogs::UnreadState Folder::chatListUnreadState() const {
-	return _chatsList.unreadState();
+	return _chatsList.visibleUnreadState();
 }
 
 Dialogs::BadgesState Folder::chatListBadgesState() const {
 	auto result = Dialogs::BadgesForUnread(
-		chatListUnreadState(),
+		_chatsList.visibleUnreadState(),
 		Dialogs::CountInBadge::Chats,
 		Dialogs::IncludeInBadge::All);
 	result.unreadMuted

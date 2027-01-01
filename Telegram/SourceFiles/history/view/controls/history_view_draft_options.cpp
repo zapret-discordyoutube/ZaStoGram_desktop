@@ -984,6 +984,7 @@ void DraftOptionsBox(
 	box->setWidth(st::boxWideWidth);
 
 	const auto &draft = args.draft;
+	const auto secret = args.history->peer->isSecretChat();
 	struct State {
 		rpl::variable<Section> shown = Section::Link;
 		rpl::lifetime shownLifetime;
@@ -1261,7 +1262,7 @@ void DraftOptionsBox(
 
 		AddFilledSkip(bottom);
 
-		if (premiumRequiredHide) {
+		if (!secret && premiumRequiredHide) {
 			Settings::AddButtonWithIcon(
 				bottom,
 				(sendersCount == 1
@@ -1280,7 +1281,7 @@ void DraftOptionsBox(
 						tr::marked),
 					u"rich_message"_q);
 			});
-		} else if (canDropNames) {
+		} else if (!secret && canDropNames) {
 			Settings::AddButtonWithIcon(
 				bottom,
 				(dropNames
@@ -1301,7 +1302,7 @@ void DraftOptionsBox(
 				state->shown.force_assign(Section::Forward);
 			});
 		}
-		if (captionsCount && canHideAuthor) {
+		if (captionsCount && (secret || canHideAuthor)) {
 			Settings::AddButtonWithIcon(
 				bottom,
 				(dropCaptions
@@ -1536,20 +1537,24 @@ struct AuthorSelector {
 [[nodiscard]] AuthorSelector AuthorRowSelector(
 		not_null<Main::Session*> session,
 		FullReplyTo reply,
-		Fn<void(not_null<Data::Thread*>)> chosen) {
+		Fn<void(not_null<PeerListRow*>)> clicked) {
 	const auto item = session->data().message(reply.messageId);
 	if (!item) {
 		return {};
 	}
-	const auto displayFrom = item->displayFrom();
-	const auto from = displayFrom ? displayFrom : item->from().get();
-	if (!from->isUser() || from == item->history()->peer || from->isSelf()) {
+	const auto from = item->displayFrom();
+	if (!from
+		|| !from->isUser()
+		|| from == item->history()->peer
+		|| from->isSelf()) {
 		return {};
 	}
 
 	class AuthorController final : public PeerListController {
 	public:
-		AuthorController(not_null<PeerData*> peer, Fn<void()> click)
+		AuthorController(
+			not_null<PeerData*> peer,
+			Fn<void(not_null<PeerListRow*>)> click)
 		: _peer(peer)
 		, _click(std::move(click)) {
 		}
@@ -1565,13 +1570,8 @@ struct AuthorSelector {
 		void loadMoreRows() override {
 		}
 		void rowClicked(not_null<PeerListRow*> row) override {
-			if (RecipientRow::ShowLockedError(
-					this,
-					row,
-					WriteMoneyRestrictionError)) {
-				return;
-			} else if (const auto onstack = _click) {
-				onstack();
+			if (const auto onstack = _click) {
+				onstack(row);
 			}
 		}
 		Main::Session &session() const override {
@@ -1580,7 +1580,7 @@ struct AuthorSelector {
 
 	private:
 		const not_null<PeerData*> _peer;
-		Fn<void()> _click;
+		Fn<void(not_null<PeerListRow*>)> _click;
 		rpl::lifetime _lifetime;
 
 	};
@@ -1593,15 +1593,12 @@ struct AuthorSelector {
 		tr::lng_reply_in_author()));
 	Ui::AddSkip(container);
 
-	const auto activate = [=] {
-		chosen(from->owner().history(from));
-	};
 	const auto delegate = container->lifetime().make_state<
 		PeerListContentDelegateSimple
 	>();
 	const auto controller = container->lifetime().make_state<
 		AuthorController
-	>(from, activate);
+	>(from, std::move(clicked));
 	controller->setStyleOverrides(&st::peerListSingleRow);
 	const auto content = container->add(object_ptr<PeerListContent>(
 		container,
@@ -1642,7 +1639,7 @@ struct AuthorSelector {
 	return {
 		.content = std::move(result),
 		.overrideKey = overrideKey,
-		.activate = activate,
+		.activate = [=] { controller->rowClicked(content->rowAt(0)); },
 	};
 }
 
@@ -1667,7 +1664,12 @@ void ShowReplyToChatBox(
 			_authorRow = AuthorRowSelector(
 				session,
 				reply,
-				[=](Chosen thread) { _singleChosen.fire_copy(thread); });
+				[=](not_null<PeerListRow*> row) {
+					if (!showLockedError(row)) {
+						const auto peer = row->peer();
+						_singleChosen.fire_copy(peer->owner().history(peer));
+					}
+				});
 			if (_authorRow.content) {
 				setStyleOverrides(&st::peerListSmallSkips);
 			}

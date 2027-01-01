@@ -19,6 +19,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/proxy/transport_policy.h"
 #include "mtproto/runtime/runtime_environment.h"
 #include "mtproto/details/mtproto_abstract_socket.h"
+#include "mtproto/details/mtproto_web_proxy_socket.h"
+#include "mtproto/web_proxy/web_proxy_transport.h"
 
 #include <QtCore/QtEndian>
 

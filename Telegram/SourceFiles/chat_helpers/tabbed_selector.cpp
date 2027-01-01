@@ -408,6 +408,8 @@ TabbedSelector::TabbedSelector(
 	} else if (_mode == Mode::StickersOnly || _mode == Mode::ChatIntro) {
 		tabs.reserve(1);
 		tabs.push_back(createTab(SelectorTab::Stickers, 0));
+	} else if (_mode == Mode::GifsOnly) {
+		tabs.push_back(createTab(SelectorTab::Gifs, 0));
 	} else if (_mode == Mode::StickersAndGifs) {
 		tabs.reserve(2);
 		tabs.push_back(createTab(SelectorTab::Stickers, 0));
@@ -424,13 +426,7 @@ TabbedSelector::TabbedSelector(
 }())
 , _currentTabType(full()
 	? session().settings().selectorTab()
-	: (mediaEditor()
-		|| _mode == Mode::StoriesEditor
-		|| _mode == Mode::StickersOnly
-		|| _mode == Mode::StickersAndGifs
-		|| _mode == Mode::ChatIntro)
-	? SelectorTab::Stickers
-	: SelectorTab::Emoji)
+	: _tabs.front().type())
 , _hasEmojiTab(ranges::contains(_tabs, SelectorTab::Emoji, &Tab::type))
 , _hasStickersTab(ranges::contains(_tabs, SelectorTab::Stickers, &Tab::type))
 , _hasGifsTab(ranges::contains(_tabs, SelectorTab::Gifs, &Tab::type))
@@ -450,6 +446,7 @@ TabbedSelector::TabbedSelector(
 		createTabsSlider();
 	}
 	setWidgetToScrollArea();
+	setupKeyboard();
 
 	for (auto &tab : _tabs) {
 		const auto widget = tab.widget();
@@ -703,6 +700,7 @@ TabbedSelector::Tab TabbedSelector::createTab(SelectorTab type, int index) {
 						? session().user().get()
 						: nullptr,
 					.chooseBeforeLoad = story,
+					.onlyRemoteGifs = (_mode == Mode::GifsOnly),
 				});
 		}
 		case SelectorTab::Masks: {
@@ -811,11 +809,12 @@ auto TabbedSelector::choosingStickerUpdated() const
 }
 
 rpl::producer<> TabbedSelector::cancelled() const {
-	return (_mode == Mode::UnicodeEmojiOnly)
+	auto existing = (_mode == Mode::UnicodeEmojiOnly)
 		? emoji()->escapes()
 		: hasGifsTab()
 		? gifs()->cancelRequests()
-		: nullptr;
+		: rpl::never<>();
+	return rpl::merge(std::move(existing), _keyboardCancelled.events());
 }
 
 rpl::producer<> TabbedSelector::checkForHide() const {
@@ -839,6 +838,9 @@ void TabbedSelector::updateTabsSliderGeometry() {
 		: width();
 	_tabsSlider->resizeToWidth(w);
 	_tabsSlider->moveToLeft(0, 0);
+	if (_tabHints && !_tabHints->isHidden()) {
+		showTabHints();
+	}
 }
 
 void TabbedSelector::resizeEvent(QResizeEvent *e) {
@@ -1036,7 +1038,7 @@ int TabbedSelector::marginTop() const {
 }
 
 int TabbedSelector::scrollTop() const {
-	return tabbed()
+	return (tabbed() || _mode == Mode::GifsOnly)
 		? marginTop()
 		: (_dropDown && !_noFooter)
 		? _st.footer
@@ -1119,6 +1121,7 @@ QRect TabbedSelector::floatPlayerAvailableRect() const {
 }
 
 void TabbedSelector::hideFinished() {
+	_focusAfterShown = false;
 	for (auto &tab : _tabs) {
 		tab.widget()->setAnimationActive(false);
 		tab.widget()->panelHideFinished();
@@ -1151,23 +1154,45 @@ void TabbedSelector::showStarted() {
 }
 
 void TabbedSelector::beforeHiding() {
+	prepareForHiding(false);
+}
+
+void TabbedSelector::prepareForHiding(bool keepFocus) {
+	if (keepFocus) {
+		setFocus();
+	}
 	if (!_scroll->isHidden()) {
-		currentTab()->widget()->setAnimationActive(false);
-		currentTab()->widget()->beforeHiding();
+		const auto inner = currentTab()->widget();
+		if (!keepFocus && hasFocus() && inner->searchField()) {
+			inner->searchField()->stealFocus();
+		}
+		inner->setAnimationActive(false);
+		inner->beforeHiding();
 		if (_beforeHidingCallback) {
 			_beforeHidingCallback(_currentTabType);
 		}
 	}
-	if (Ui::InFocusChain(this)) {
+	if (!keepFocus && Ui::InFocusChain(this)) {
 		window()->setFocus();
 	}
+}
+
+void TabbedSelector::finishKeyboardSlide() {
+	_a_slide.stop();
+	_slideAnimation.reset();
+	afterShown();
+	_slideFinished.fire({});
 }
 
 void TabbedSelector::afterShown() {
 	if (!_a_slide.animating()) {
 		showAll();
 		currentTab()->widget()->setAnimationActive(true);
+		const auto keyboard = base::take(_focusAfterShown);
 		currentTab()->widget()->afterShown();
+		if (keyboard) {
+			focusKeyboard();
+		}
 		if (_afterShownCallback) {
 			_afterShownCallback(_currentTabType);
 		}
@@ -1178,7 +1203,10 @@ void TabbedSelector::setCurrentPeer(PeerData *peer) {
 	if (hasGifsTab()) {
 		gifs()->setInlineQueryPeer(peer);
 	}
-	_currentPeer = peer;
+	if (_currentPeer != peer) {
+		_currentPeer = peer;
+		_restrictedLabelKey = QString();
+	}
 	checkRestrictedPeer();
 	if (hasEmojiTab()) {
 		emoji()->showMegagroupSet(peer ? peer->asMegagroup() : nullptr);
@@ -1221,42 +1249,43 @@ void TabbedSelector::setMarkedCustomPainter(
 }
 
 void TabbedSelector::checkRestrictedPeer() {
-	if (_currentPeer) {
-		const auto error = (_currentTabType == SelectorTab::Stickers)
-			? Data::RestrictionError(
-				_currentPeer,
-				ChatRestriction::SendStickers)
-			: (_currentTabType == SelectorTab::Gifs)
-			? Data::RestrictionError(
-				_currentPeer,
-				ChatRestriction::SendGifs)
-			: (_currentTabType == SelectorTab::Emoji && _mode == Mode::Full)
-			? ((true || Data::RestrictionError(
-				_currentPeer, // We don't allow input if texts are forbidden.
-				ChatRestriction::SendInline))
-				? Data::RestrictionError(
-					_currentPeer,
-					ChatRestriction::SendOther)
-				: Data::SendError())
-			: Data::SendError();
-		const auto changed = (_restrictedLabelKey != error.text);
+	if (const auto peer = _currentPeer) {
+		const auto compute = [=] {
+			return (_currentTabType == SelectorTab::Stickers)
+				? Data::RestrictionError(peer, ChatRestriction::SendStickers)
+				: (_currentTabType == SelectorTab::Gifs)
+				? Data::RestrictionError(peer, ChatRestriction::SendGifs)
+				: (_currentTabType == SelectorTab::Emoji
+					&& _mode == Mode::Full)
+				? ((true || Data::RestrictionError(
+					peer, // We don't allow input if texts are forbidden.
+					ChatRestriction::SendInline))
+					? Data::RestrictionError(peer, ChatRestriction::SendOther)
+					: Data::SendError())
+				: Data::SendError();
+		};
+		const auto error = compute();
+		const auto shown = (_restrictedLabel != nullptr);
+		const auto changed = (_restrictedLabelKey != error.text)
+			|| (shown != bool(error));
 		if (!changed) {
 			return;
 		}
 		_restrictedLabelKey = error.text;
 		if (error) {
 			const auto show = _show;
-			const auto peer = _currentPeer;
 			_restrictedLabel.create(
 				this,
 				rpl::single(error.boostsToLift
 					? tr::link(error.text)
 					: TextWithEntities{ error.text }),
 				st::stickersRestrictedLabel);
-			const auto lifting = error.boostsToLift;
 			_restrictedLabel->setClickHandlerFilter([=](auto...) {
-				const auto window = show->resolveWindow();
-				window->resolveBoostState(peer->asChannel(), lifting);
+				const auto lifting = compute().boostsToLift;
+				const auto window = lifting ? show->resolveWindow() : nullptr;
+				if (window) {
+					window->resolveBoostState(peer->asChannel(), lifting);
+				}
 				return false;
 			});
 			_restrictedLabel->show();
@@ -1305,7 +1334,11 @@ void TabbedSelector::showAll() {
 }
 
 void TabbedSelector::hideForSliding() {
+	const auto hints = _tabHints && !_tabHints->isHidden();
 	hideChildren();
+	if (hints) {
+		_tabHints->show();
+	}
 	if (_topShadow) {
 		_topShadow->show();
 	}
@@ -1318,7 +1351,13 @@ void TabbedSelector::hideForSliding() {
 void TabbedSelector::handleScroll() {
 	auto scrollTop = _scroll->scrollTop();
 	auto scrollBottom = scrollTop + _scroll->height();
-	currentTab()->widget()->setVisibleTopBottom(scrollTop, scrollBottom);
+	const auto inner = currentTab()->widget();
+	const auto target = inner->keyboardTarget();
+	if (!target.isEmpty()
+		&& (target.bottom() < scrollTop || target.top() >= scrollBottom)) {
+		inner->clearSelection();
+	}
+	inner->setVisibleTopBottom(scrollTop, scrollBottom);
 }
 
 void TabbedSelector::setRoundRadius(int radius) {
@@ -1399,7 +1438,7 @@ void TabbedSelector::switchTab() {
 	currentTab()->widget()->setAnimationActive(false);
 	currentTab()->saveScrollTop();
 
-	beforeHiding();
+	prepareForHiding(_focusAfterShown);
 
 	auto wasCache = grabForAnimation();
 
@@ -1706,6 +1745,9 @@ void TabbedSelector::Inner::setMinimalHeight(
 }
 
 int TabbedSelector::Inner::resizeGetHeight(int newWidth) {
+	if (_keyboardSelection && newWidth != width()) {
+		clearSelection();
+	}
 	auto result = std::max(
 		countDesiredHeight(newWidth),
 		minimalHeight());

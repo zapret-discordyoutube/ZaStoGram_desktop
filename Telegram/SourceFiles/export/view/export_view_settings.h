@@ -23,7 +23,16 @@ class Session;
 } // namespace Main
 
 namespace Export {
+struct PasswordCheckState;
+
 namespace View {
+
+void SetExportTarget(
+	Settings &settings,
+	const PasswordCheckState &state,
+	PeerId self);
+
+[[nodiscard]] QDateTime WithExportTime(QDateTime date, TimeId seconds);
 
 constexpr auto kSizeValueCount = 100;
 int64 SizeLimitByIndex(int index);
@@ -39,7 +48,7 @@ public:
 
 	rpl::producer<Settings> value() const;
 	rpl::producer<Settings> changes() const;
-	rpl::producer<Settings> startClicks() const;
+	rpl::producer<> startClicks() const;
 	rpl::producer<> cancelClicks() const;
 
 	void setShowBoxCallback(Fn<void(object_ptr<Ui::BoxContent>)> callback) {

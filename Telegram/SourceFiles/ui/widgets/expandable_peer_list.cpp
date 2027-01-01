@@ -10,11 +10,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer.h"
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_text_entity.h"
-#include "ui/controls/userpic_button.h"
+#include "ui/controls/userpic_painter.h"
 #include "ui/widgets/participants_check_view.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
-#include "ui/rect.h"
+#include "ui/painter.h"
 #include "ui/vertical_list.h"
 
 #include "styles/style_boxes.h"
@@ -79,8 +79,14 @@ void AddExpandablePeerList(
 
 	controller->toggleRequestsFromInner.events(
 	) | rpl::on_next([=](bool toggled) {
-		checkbox->setChecked(toggled);
+		checkbox->setChecked(
+			toggled,
+			Ui::Checkbox::NotifyAboutChange::DontNotify);
 	}, checkbox->lifetime());
+	checkbox->checkedChanges(
+	) | rpl::start_to_stream(
+		controller->checkAllRequests,
+		checkbox->lifetime());
 	if (button) {
 		button->setClickedCallback([=] {
 			button->checkView()->setChecked(
@@ -92,7 +98,6 @@ void AddExpandablePeerList(
 	}
 	overlay->setClickedCallback([=] {
 		checkbox->setChecked(!checkbox->checked());
-		controller->checkAllRequests.fire_copy(checkbox->checked());
 	});
 	{
 		const auto wrap = inner->add(
@@ -110,7 +115,7 @@ void AddExpandablePeerList(
 		Ui::AddSkip(container);
 
 		auto &lifetime = wrap->lifetime();
-		const auto clicks = lifetime.make_state<rpl::event_stream<>>();
+		const auto changes = lifetime.make_state<rpl::event_stream<>>();
 		const auto checkboxes = ranges::views::all(
 			participants
 		) | ranges::views::transform([&](not_null<PeerData*> peer) {
@@ -123,8 +128,10 @@ void AddExpandablePeerList(
 			auto name = controller->data.bold
 				? (NameValue(peer) | rpl::map(tr::bold) | rpl::type_erased)
 				: NameValue(peer) | rpl::map(tr::marked);
-			const auto userpic
-				= Ui::CreateChild<Ui::UserpicButton>(line, peer, st);
+			const auto photo = line->lifetime().make_state<UserpicPainter>(
+				line,
+				peer,
+				st);
 			const auto checkbox = Ui::CreateChild<Ui::Checkbox>(
 				line,
 				controller->data.messagesCounts
@@ -145,38 +152,41 @@ void AddExpandablePeerList(
 					st::defaultCheck,
 					ranges::contains(controller->data.checked, peer->id)));
 			checkbox->setCheckAlignment(style::al_left);
+			const auto left = st::boxRowPadding.left()
+				+ checkbox->checkRect().width()
+				+ st::defaultBoxCheckbox.textPosition.x();
+			const auto area = QRect(QPoint(left, 0), st.size);
+			const auto right = left + area.width();
+			line->paintOn([=](QPainter &p) {
+				photo->paint(p, style::rtlrect(area, line->width()));
+			});
 			rpl::combine(
 				line->widthValue(),
 				checkbox->widthValue()
 			) | rpl::on_next([=](int width, int) {
-				userpic->moveToLeft(
-					st::boxRowPadding.left()
-						+ checkbox->checkRect().width()
-						+ st::defaultBoxCheckbox.textPosition.x(),
-					0);
 				const auto skip = st::defaultBoxCheckbox.textPosition.x();
 				checkbox->resizeToWidth(width
-					- rect::right(userpic)
+					- right
 					- skip
 					- st::boxRowPadding.right());
 				checkbox->moveToLeft(
-					rect::right(userpic) + skip,
-					((userpic->height() - checkbox->height()) / 2)
+					right + skip,
+					((area.height() - checkbox->height()) / 2)
 						+ st::defaultBoxCheckbox.margin.top());
 			}, checkbox->lifetime());
 
-			userpic->setAttribute(Qt::WA_TransparentForMouseEvents);
 			checkbox->setAttribute(Qt::WA_TransparentForMouseEvents);
 
 			line->setClickedCallback([=] {
 				checkbox->setChecked(!checkbox->checked());
-				clicks->fire({});
 			});
+			checkbox->checkedChanges(
+			) | rpl::to_empty | rpl::start_to_stream(*changes, lifetime);
 
 			return checkbox;
 		}) | ranges::to_vector;
 
-		clicks->events(
+		changes->events(
 		) | rpl::on_next([=] {
 			controller->toggleRequestsFromInner.fire_copy(
 				checkTopOnAllInner
@@ -187,7 +197,9 @@ void AddExpandablePeerList(
 		controller->checkAllRequests.events(
 		) | rpl::on_next([=](bool checked) {
 			for (const auto &c : checkboxes) {
-				c->setChecked(checked);
+				c->setChecked(
+					checked,
+					Ui::Checkbox::NotifyAboutChange::DontNotify);
 			}
 		}, container->lifetime());
 

@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "main/main_account_archive.h"
 #include "mtproto/mtp_instance.h"
+#include "chat_helpers/spellchecker_common.h"
 #include "chat_helpers/stickers_dice_pack.h"
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "chat_helpers/stickers_gift_box_pack.h"
@@ -53,28 +54,32 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session_settings.h"
 #include "mtproto/mtproto_config.h"
+#include "secret_chats/secret_chats_instance.h"
 #include "settings/settings_faq_suggestions.h"
 #include "settings/settings_recent_searches.h"
 #include "storage/download_manager_mtproto.h"
 #include "storage/file_download.h"
 #include "storage/file_upload.h"
 #include "storage/storage_account.h"
+#include "storage/storage_account_voice_drafts.h"
 #include "storage/storage_facade.h"
 #include "support/support_helper.h"
 #include "tgw/tgw_storage.h"
 #include "ui/layers/generic_box.h"
+#include "ui/style/style_core.h"
 #include "ui/text/text_utilities.h"
 #include "wallet/wallet_panel.h"
 #include "wallet/wallet_session.h"
+#include "window/notifications_manager.h"
 #include "window/window_controller.h"
 #include "window/window_lock_widgets.h"
 #include "base/unixtime.h"
 #include "calls/calls_instance.h"
 #include "core/zsg_login_guard.h"
 #include "window/window_session_controller.h"
-#include "styles/style_layers.h"
+#include "window/window_stickers_toast.h"
 
-#include "chat_helpers/spellchecker_common.h"
+#include "styles/style_layers.h"
 
 namespace Main {
 namespace {
@@ -135,6 +140,7 @@ Session::Session(
 , _scheduledMessages(std::make_unique<Data::ScheduledMessages>(this))
 , _welcomeMessages(std::make_unique<Data::WelcomeMessages>(this))
 , _ephemeralMessages(std::make_unique<Data::EphemeralMessages>(this))
+, _secretChats(std::make_unique<SecretChats::Instance>(this))
 , _sponsoredMessages(std::make_unique<Data::SponsoredMessages>(this))
 , _topPeers(std::make_unique<Data::TopPeers>(this, Data::TopPeerType::Chat))
 , _topBotApps(
@@ -196,6 +202,7 @@ Session::Session(
 	Expects(_settings != nullptr);
 
 	data().restoreLocalState();
+	_secretChats->restore();
 
 	_api->requestTermsUpdate();
 	_api->requestFullPeer(_user);
@@ -216,7 +223,12 @@ Session::Session(
 		_selfUserpicView = view.cloud;
 	}, lifetime());
 
-	crl::on_main_queue(this, { [=] {
+	// Storage::Account uses Main::Account::session() in those methods.
+	// So they can't be called during Main::Session construction.
+	//
+	// They are deferred via crl::on_main which fires after the
+	// constructor returns and _session is set.
+	crl::on_main(this, [=] {
 		using Flag = Data::PeerUpdate::Flag;
 		changes().peerUpdates(
 			_user,
@@ -237,6 +249,21 @@ Session::Session(
 			}
 		}, _lifetime);
 
+		local().voiceDrafts().changes(
+		) | rpl::on_next([=](Storage::VoiceDraftId id) {
+			const auto history = data().historyLoaded(id.peer);
+			const auto thread = history
+				? history->threadFor(
+					id.key.topicRootId(),
+					id.key.monoforumPeerId())
+				: nullptr;
+			if (thread) {
+				thread->cloudDraftTextCache().clear();
+				thread->updateChatListSortPosition();
+				thread->updateChatListEntry();
+			}
+		}, _lifetime);
+
 		if (_settings->hadLegacyCallsPeerToPeerNobody()) {
 			api().userPrivacy().save(
 				Api::UserPrivacy::Key::CallsPeer2Peer,
@@ -245,36 +272,37 @@ Session::Session(
 				});
 			saveSettingsDelayed();
 		}
-	}, [=] {
-		// Storage::Account uses Main::Account::session() in those methods.
-		// So they can't be called during Main::Session construction.
-		//
-		// They are deferred via crl::on_main which fires after the
-		// constructor returns and _session is set.
-		//
-		// Steps are chained via crl::on_main so that paint events
-		// can be processed between heavy file reads.
-		local().readInstalledStickers();
-	}, [=] {
-		local().readInstalledMasks();
-	}, [=] {
-		local().readInstalledCustomEmoji();
-	}, [=] {
-		local().readFeaturedStickers();
-	}, [=] {
-		local().readFeaturedCustomEmoji();
-	}, [=] {
-		local().readRecentStickers();
-		local().readRecentMasks();
-		local().readFavedStickers();
-		local().readSavedGifs();
-	}, [=] {
-		data().stickers().notifyUpdated(Data::StickersType::Stickers);
-		data().stickers().notifyUpdated(Data::StickersType::Masks);
-		data().stickers().notifyUpdated(Data::StickersType::Emoji);
-		data().stickers().notifySavedGifsUpdated();
-		DEBUG_LOG(("Init: Account stored data load finished."));
-	} }).dispatch();
+
+		const auto load = [=] {
+			crl::on_main_queue(
+				this,
+				{
+					[=] { local().readInstalledStickers(); },
+					[=] { local().readInstalledMasks(); },
+					[=] { local().readInstalledCustomEmoji(); },
+					[=] {
+						local().readRecentStickers();
+						local().readRecentMasks();
+						local().readFavedStickers();
+						local().readSavedGifs();
+					},
+					[=] {
+						using Type = Data::StickersType;
+						data().stickers().notifyUpdated(Type::Stickers);
+						data().stickers().notifyUpdated(Type::Masks);
+						data().stickers().notifyUpdated(Type::Emoji);
+						data().stickers().notifySavedGifsUpdated();
+					},
+					[=] { local().readFeaturedSets(); },
+				}).dispatch();
+		};
+		local().preloadStickerSets([=] {
+			style::ShortAnimationPlaying(
+			) | rpl::filter(!rpl::mappers::_1) | rpl::take(1) | rpl::on_next(
+				load,
+				_lifetime);
+		});
+	});
 
 	Spellchecker::Start(this);
 
@@ -284,6 +312,7 @@ Session::Session(
 
 	Core::App().downloadManager().trackSession(this);
 	Tgw::StartStorage(this);
+	Window::SetupStickersToasts(this);
 
 	appConfig().value(
 	) | rpl::on_next([=] {
@@ -291,6 +320,14 @@ Session::Session(
 	}, _lifetime);
 
 	AccountArchive::Watch(this);
+	updates().simRestrictionChanges(
+	) | rpl::filter(
+		rpl::mappers::_1
+	) | rpl::on_next([=] {
+		attachWebView().closeAll();
+		Wallet::CloseWallet(this);
+		Core::App().notifications().clearFromSession(this);
+	}, _lifetime);
 }
 
 void Session::appConfigRefreshed() {
@@ -350,6 +387,7 @@ void Session::finishLogout() {
 }
 
 Session::~Session() {
+	_secretChats->shutdown();
 	Wallet::CloseWallet(this);
 	_e2eCloud.reset();
 	unlockTerms();
@@ -632,6 +670,7 @@ void Session::uploadsStopWithConfirmation(Fn<void()> done) {
 }
 
 void Session::uploadsStop() {
+	_secretChats->stopUploads();
 	_uploader->cancelAll();
 }
 

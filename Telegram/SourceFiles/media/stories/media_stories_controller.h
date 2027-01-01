@@ -397,10 +397,6 @@ private:
 
 };
 
-[[nodiscard]] Ui::Toast::Config PrepareToggleInProfileToast(
-	bool channel,
-	int count,
-	bool inProfile);
 [[nodiscard]] Ui::Toast::Config PrepareTogglePinToast(
 	bool channel,
 	int count,

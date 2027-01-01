@@ -262,6 +262,20 @@ using KeysMap = base::flat_map<QKeySequence, base::flat_set<Command>>;
 		},
 	});
 	result.push_back({
+		.title = tr::lng_menu_calls(tr::now),
+		.rows = {
+			{ caps(Command::StartCall), tr::lng_call_start(tr::now) },
+			{
+				caps(Command::ToggleCallMicrophone),
+				tr::lng_shortcuts_call_microphone(tr::now),
+			},
+			{
+				caps(Command::ToggleCallCamera),
+				tr::lng_shortcuts_call_camera(tr::now),
+			},
+		},
+	});
+	result.push_back({
 		.title = tr::lng_keys_legend_section_media(tr::now),
 		.rows = {
 			{
@@ -385,6 +399,14 @@ using KeysMap = base::flat_map<QKeySequence, base::flat_set<Command>>;
 				tr::lng_keys_legend_reply_next(tr::now),
 			},
 			{
+				caps(Command::ShowEmojiPanel),
+				tr::lng_keys_legend_emoji_panel(tr::now),
+			},
+			{
+				{ ControlKey(), u"1\u20133"_q },
+				tr::lng_keys_legend_emoji_tabs(tr::now),
+			},
+			{
 				{ CtrlKey(), u"O"_q },
 				tr::lng_keys_legend_attach(tr::now),
 			},
@@ -432,6 +454,9 @@ using KeysMap = base::flat_map<QKeySequence, base::flat_set<Command>>;
 				[](const Row &row) { return row.keys.isEmpty(); }),
 			rows.end());
 	}
+	std::erase_if(result, [](const Section &section) {
+		return section.rows.empty();
+	});
 	return result;
 }
 

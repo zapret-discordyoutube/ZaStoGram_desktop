@@ -27,19 +27,29 @@ class History;
 
 namespace HistoryView {
 
+void SetupSearchResultMenuShortcut(
+	not_null<Ui::RpWidget*> field,
+	not_null<Window::SessionController*> window,
+	rpl::producer<bool> focused,
+	rpl::producer<> queryChanges);
+
 class ComposeSearch final {
 public:
+	using MaterializeForJump = Fn<void(MsgId, Fn<bool()>, Fn<void()>)>;
+
 	ComposeSearch(
 		not_null<Ui::RpWidget*> parent,
 		not_null<Window::SessionController*> window,
 		not_null<History*> history,
 		PeerData *from = nullptr,
-		const QString &query = QString());
+		const QString &query = QString(),
+		MaterializeForJump materializeForJump = {});
 	~ComposeSearch();
 
 	void hideAnimated();
+	void cancelPendingJump();
 	void setInnerFocus();
-	void setQuery(const QString &query);
+	void setQuery(const QString &query, PeerData *from = nullptr);
 
 	void setTopMsgId(MsgId topMsgId);
 	void setSearchFilter(Api::SearchFilter filter);

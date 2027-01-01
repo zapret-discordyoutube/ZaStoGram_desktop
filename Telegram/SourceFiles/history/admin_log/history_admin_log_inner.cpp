@@ -36,14 +36,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_photo_media.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "history/admin_log/history_admin_log_diff.h"
 #include "history/admin_log/history_admin_log_filter.h"
 #include "history/admin_log/history_admin_log_section.h"
 #include "history/view/media/history_view_media.h"
 #include "history/view/media/history_view_web_page.h"
 #include "history/view/history_view_context_menu.h"
 #include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_log_entry_original.h"
 #include "history/view/history_view_message.h"
 #include "history/view/history_view_reply.h"
+#include "history/view/history_view_reply_button.h"
 #include "history/view/history_view_selection_modifier.h"
 #include "history/view/history_view_service_message.h"
 #include "history/view/history_view_touch_speed.h"
@@ -75,16 +78,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/inactive_press.h"
 #include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
+#include "window/window_moderation_undo.h"
 #include "window/window_session_controller.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 
+#include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
 #include <QtGui/QPainter>
 #include <QtWidgets/QApplication>
-#include <QtGui/QGuiApplication>
-#include <QtGui/QClipboard>
 
 namespace AdminLog {
 namespace {
@@ -391,7 +395,10 @@ InnerWidget::InnerWidget(
 	.resetSpeed = [=] { touchResetSpeed(); },
 	.dropTouch = [=] { _touchInProgress = false; },
 }))
-, _widgetSelection(Tgw::ListSelection::Create(this)) {
+, _widgetSelection(Tgw::ListSelection::Create(this))
+, _comparisonButton(std::make_unique<HistoryView::ReplyButton::Manager>(
+	[=](QRect rect) { update(rect); },
+	st::adminLogDiffButtonSize)) {
 	Window::ChatThemeValueFromPeer(
 		controller,
 		channel
@@ -515,6 +522,9 @@ void InnerWidget::visibleTopBottomUpdated(
 		int visibleBottom) {
 	auto scrolledUp = (visibleTop < _visibleTop);
 	auto scrolledDown = (visibleTop > _visibleTop);
+	if (scrolledUp || scrolledDown) {
+		_comparisonButton->updateButton({});
+	}
 	_visibleTop = visibleTop;
 	_visibleBottom = visibleBottom;
 
@@ -1816,6 +1826,7 @@ void InnerWidget::clearDisplayPointers(DisplayPointerScope pointerScope) {
 }
 
 void InnerWidget::clearDisplayItems(DisplayPointerScope pointerScope) {
+	_comparisonButton->updateButton({});
 	clearExpandButtons();
 	clearDisplayPointers(pointerScope);
 	_summaryItems.clear();
@@ -2146,6 +2157,8 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			});
 		}
 	}
+	p.setOpacity(1.);
+	_comparisonButton->paint(p, context);
 }
 
 void InnerWidget::clearAfterFilterChange() {
@@ -2419,7 +2432,7 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					&& !row->previousRestricted();
 			};
 			if (item
-				&& !Ui::SkipTranslate(getSelectedText().rich)
+				&& !Ui::SkipTranslate(&session(), getSelectedText().rich)
 				&& selectionAllowed()) {
 				const auto peer = item->history()->peer;
 				_menu->addAction(tr::lng_context_translate_selected({}), [=] {
@@ -2460,7 +2473,7 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					? FindOwnedItem(_items, itemId)
 					: nullptr;
 				if (!item->isService()
-					&& !Ui::SkipTranslate(item->originalText())
+					&& !Ui::SkipTranslate(&session(), item->originalText())
 					&& row
 					&& !row->restricted()) {
 					_menu->addAction(tr::lng_context_translate({}), [=] {
@@ -2587,7 +2600,8 @@ void InnerWidget::copyContextText(FullMsgId itemId) {
 void InnerWidget::showUnbanMenu(
 		not_null<Ui::PopupMenu*> parent,
 		not_null<PeerData*> participant) {
-	if (parent->isHidden()) {
+	if (parent->isHidden()
+		|| ranges::any_of(parent->items(), &Ui::Menu::ItemBase::isDown)) {
 		return;
 	}
 	using Phase = Ui::PopupMenu::AnimatePhase;
@@ -2652,6 +2666,10 @@ void InnerWidget::showUnbanMenu(
 		const auto insideMenu = menu->geometry().contains(global);
 		const auto insideParent = weakParent
 			&& weakParent->geometry().contains(global);
+		if (insideParent && e->type() == QEvent::MouseButtonPress) {
+			menu->setAttribute(Qt::WA_NoMouseReplay);
+			weakParent->setAttribute(Qt::WA_NoMouseReplay);
+		}
 		if (!insideMenu && !insideParent) {
 			if (e->type() == QEvent::MouseButtonPress) {
 				menu->hideMenu(true);
@@ -2852,11 +2870,14 @@ void InnerWidget::suggestRestrictParticipant(
 			}, [=] {
 				lifetime->destroy();
 			}, *lifetime);
-			participant->session().api().chatParticipants().kick(
+			const auto changed = crl::guard(this, [=](bool banned) {
+				setParticipantBanned(participant, banned);
+			});
+			const auto apply = Window::MakeModerationAction(
 				_channel,
-				participant,
-				{ _channel->restrictions(), 0 });
-			setParticipantBanned(participant, true);
+				std::nullopt,
+				changed);
+			apply(participant, _channel);
 		};
 		const auto addAction = Ui::Menu::CreateAddActionCallback(_menu);
 		addAction({
@@ -3000,6 +3021,7 @@ void InnerWidget::enterEventHook(QEnterEvent *e) {
 }
 
 void InnerWidget::leaveEventHook(QEvent *e) {
+	_comparisonButton->updateButton({});
 	if (const auto view = Element::Hovered()) {
 		repaintItem(view);
 		Element::Hovered(nullptr);
@@ -3141,6 +3163,11 @@ void InnerWidget::mouseActionFinish(const QPoint &screenPos, Qt::MouseButton but
 		if (_mouseActionItem) {
 			const auto view = _mouseActionItem;
 			const auto item = view->data();
+			if (const auto log = view->Get<HistoryView::LogEntryOriginal>()
+				; log && activated == log->toggle && view == _selectedItem) {
+				_selectedTextSelection = MessageSelection();
+				_selectedItem = nullptr;
+			}
 			if (dynamic_cast<ReplyMarkupClickHandler*>(activated.get())
 				&& _expandMarkupItems.contains(item)) {
 				const auto it = _itemEventIds.find(item);
@@ -3220,7 +3247,13 @@ void InnerWidget::updateSelected() {
 			return this->itemTop(elem.view) + elem.view->height() <= top;
 		})
 		: end;
-	const auto view = (from != end) ? from->view : nullptr;
+	const auto button = _comparisonButton->buttonTextState(point);
+	const auto buttonView = button.link
+		? viewForItem(session().data().message(button.itemId))
+		: nullptr;
+	const auto view = buttonView
+		? buttonView
+		: (from != end) ? from->view : nullptr;
 	const auto item = view ? view->data().get() : nullptr;
 	if (item) {
 		Element::Moused(view);
@@ -3237,13 +3270,25 @@ void InnerWidget::updateSelected() {
 		}
 	}
 
+	_comparisonButton->updateButton(
+		(view
+			&& !_touchInProgress
+			&& _mouseAction != MouseAction::Dragging
+			&& _mouseAction != MouseAction::Selecting)
+		? ComparisonButton(view, itemPoint, buttonView != nullptr)
+			.translated({ 0, itemTop(view) })
+		: HistoryView::ReplyButton::ButtonParameters());
+
 	TextState dragState;
 	auto lnkhost = (ClickHandlerHost*)nullptr;
 	auto dragStateUserpic = false;
 	auto selectingText = _selectedItem
 		&& (view == _mouseActionItem)
 		&& (view == Element::Hovered());
-	if (view) {
+	if (buttonView) {
+		dragState = button;
+		lnkhost = _comparisonButton.get();
+	} else if (view) {
 		if (view != _mouseActionItem || (itemPoint - _dragStartPosition).manhattanLength() >= QApplication::startDragDistance()) {
 			if (_mouseAction == MouseAction::PrepareDrag) {
 				_mouseAction = MouseAction::Dragging;
@@ -3469,6 +3514,9 @@ void InnerWidget::repaintItem(const Element *view, QRect rect) {
 
 void InnerWidget::resizeItem(not_null<Element*> view) {
 	updateSize();
+	if (view->Has<HistoryView::LogEntryOriginal>() && underMouse()) {
+		updateSelected();
+	}
 }
 
 void InnerWidget::refreshItem(not_null<const Element*> view) {

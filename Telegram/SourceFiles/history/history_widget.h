@@ -172,8 +172,6 @@ public:
 
 	void historyLoaded();
 
-	[[nodiscard]] bool preventsClose(Fn<void()> &&continueCallback) const;
-
 	// When resizing the widget with top edge moved up or down and we
 	// want to add this top movement to the scroll position, so inner
 	// content will not move.
@@ -258,7 +256,6 @@ public:
 	[[nodiscard]] SuggestOptions suggestOptions(
 		bool skipNoAdminCheck = false) const;
 	bool lastForceReplyReplied(const FullMsgId &replyTo) const;
-	bool lastForceReplyReplied() const;
 	bool cancelReplyOrSuggest(bool lastKeyboardUsed = false);
 	bool cancelReply(bool lastKeyboardUsed = false);
 	bool cancelSuggestPost();
@@ -848,7 +845,7 @@ private:
 	bool kbWasHidden() const;
 	[[nodiscard]] bool forceReplyPending() const;
 
-	void switchToSearch(QString query);
+	void switchToSearch(QString query, PeerData *from);
 
 	void validateSubsectionTabs();
 

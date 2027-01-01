@@ -190,9 +190,9 @@ def test_a_stuck_check_ends_and_says_so():
     updater = CHECKER.read_text(encoding="utf-8")
     # The budget timer ends a check that nobody answered.
     timeout = body_after(CHECKER, "void Updater::handleTimeout()")
-    assert "Action::Checking" in timeout and "tryLoaders()" in timeout
+    assert "Phase::Checking" in timeout and "tryLoaders()" in timeout
     # A check that lost its timer is ended by the next manual restart.
-    start = body_after(CHECKER, "void Updater::start(bool forceWait)")
+    start = body_after(CHECKER, "void Updater::start(bool forceWait, Origin origin)")
     assert "!_retryTimer.isActive()" in start
     assert start.index("handleTimeout()") < start.index("!cAutoUpdate()")
     # The settings page leaves "Checking" as soon as a download starts.

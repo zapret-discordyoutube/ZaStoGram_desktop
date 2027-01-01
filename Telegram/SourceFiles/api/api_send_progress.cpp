@@ -13,9 +13,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unixtime.h"
 #include "data/data_peer.h"
 #include "data/data_peer_values.h"
+#include "data/data_secret_chat.h"
 #include "data/data_user.h"
 #include "history/history.h"
 #include "main/main_session.h"
+#include "secret_chats/secret_chats_instance.h"
 
 namespace Api {
 namespace {
@@ -29,7 +31,14 @@ constexpr auto kSendTypingsToOfflineFor = TimeId(30);
 
 SendProgressManager::SendProgressManager(not_null<Main::Session*> session)
 : _session(session)
-, _stopTypingTimer([=] { cancelTyping(base::take(_stopTypingHistory)); }) {
+, _stopTypingTimer([=] {
+	const auto history = base::take(_stopTypingHistory);
+	if (history->peer->isSecretChat()) {
+		update(history, SendProgressType::Typing, -1);
+	} else {
+		cancelTyping(history);
+	}
+}) {
 }
 
 void SendProgressManager::cancel(
@@ -67,7 +76,22 @@ void SendProgressManager::update(
 		SendProgressType type,
 		int progress) {
 	const auto peer = history->peer;
-	if (peer->isSelf()
+	const auto secret = peer->asSecretChat();
+	const auto doing = (progress >= 0);
+	const auto key = Key{ history, topMsgId, type };
+	if (secret) {
+		if (type != SendProgressType::Typing) {
+			return;
+		}
+		if (doing) {
+			_stopTypingHistory = history;
+			_stopTypingTimer.callOnce(kCancelTypingActionTimeout);
+		}
+		if (updated(key, doing)) {
+			secret->session().secretChats().sendTyping(secret, doing);
+		}
+		return;
+	} else if (peer->isSelf()
 		|| (peer->isChannel()
 			&& !peer->isMegagroup()
 			&& type != SendProgressType::Speaking)) {
@@ -80,8 +104,6 @@ void SendProgressManager::update(
 		return;
 	}
 
-	const auto doing = (progress >= 0);
-	const auto key = Key{ history, topMsgId, type };
 	if (updated(key, doing)) {
 		cancel(history, topMsgId, type);
 		if (doing) {

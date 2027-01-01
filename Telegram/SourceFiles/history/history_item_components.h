@@ -87,9 +87,11 @@ enum class SuggestionActions : uchar {
 
 struct HistoryMessageVia : RuntimeComponent<HistoryMessageVia, HistoryItem> {
 	void create(not_null<Data::Session*> owner, UserId userId);
+	void create(const QString &botUsername);
 	void resize(int32 availw) const;
 
 	UserData *bot = nullptr;
+	QString username;
 	mutable QString text;
 	mutable int width = 0;
 	mutable int maxWidth = 0;
@@ -211,6 +213,7 @@ struct HistoryMessageForwarded
 	[[nodiscard]] TextWithEntities phrase(
 		const HistoryMessageVia *via,
 		TextWithEntities userpic = {}) const;
+	[[nodiscard]] ClickHandlerPtr sourceLink() const;
 
 	[[nodiscard]] bool forwardOfForward() const {
 		return savedFromSender || savedFromHiddenSenderInfo;
@@ -239,6 +242,7 @@ struct HistoryMessageForwarded
 struct HistoryMessageSavedMediaData
 : RuntimeComponent<HistoryMessageSavedMediaData, HistoryItem> {
 	TextWithEntities text;
+	HistoryTranscription transcription;
 	std::unique_ptr<Data::Media> media;
 };
 
@@ -348,6 +352,7 @@ struct ReplyFields {
 	uint32 quoteOffset : 30 = 0;
 	uint32 manualQuote : 1 = 0;
 	uint32 topicPost : 1 = 0;
+	bool preferExternalSender = false;
 };
 
 [[nodiscard]] ReplyFields ReplyFieldsFromMTP(
@@ -454,6 +459,12 @@ struct HistoryMessageTranslation
 	bool requested = false;
 	bool failed = false;
 	bool used = false;
+};
+
+struct HistoryMessageTranscription
+: RuntimeComponent<HistoryMessageTranscription, HistoryItem> {
+	QString text;
+	std::vector<Data::TranscriptionUnit> units;
 };
 
 struct HistoryMessageReplyMarkup
@@ -601,6 +612,9 @@ public:
 	bool isEnoughSpace(int width, const style::BotKeyboardButton &st) const;
 	void setStyle(std::unique_ptr<Style> &&s);
 	void resize(int width, int height);
+	[[nodiscard]] int width() const {
+		return _width;
+	}
 
 	// what width and height will best fit this keyboard
 	int naturalWidth() const;
@@ -990,7 +1004,6 @@ struct HistoryDocumentThumbed
 	std::shared_ptr<FileClickHandler> linkcancell;
 	mutable QImage thumbnail;
 	mutable QString link;
-	int thumbw = 0;
 	mutable int linkw = 0;
 	mutable Ui::BubbleRounding rounding;
 	mutable bool blurred : 1 = false;
@@ -1048,6 +1061,13 @@ public:
 
 	std::unique_ptr<HistoryView::TranscribeButton> transcribe;
 	Ui::Text::String transcribeText;
+	bool transcribeCollapsed = false;
+	mutable int transcribeLayoutWidth = 0;
+	mutable int transcribeHeight = 0;
+	mutable int transcribeShowMoreWidth = 0;
+	mutable QString transcribeQuery;
+	mutable Ui::Text::String transcribeExcerpt;
+	mutable int transcribeExcerptFrom = 0;
 	std::unique_ptr<Media::Player::RoundPainter> round;
 
 	mutable std::unique_ptr<Ui::VoiceOnceParticles> once;

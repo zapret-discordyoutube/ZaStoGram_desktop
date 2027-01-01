@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/rp_widget.h"
 
 class History;
+struct HistoryTranscription;
 
 namespace style {
 struct RecordBar;
@@ -67,6 +68,12 @@ public:
 		float64 from = 0.;
 		float64 till = std::numeric_limits<float64>::infinity();
 	};
+	struct Dictation {
+		std::vector<Speech::Recognizer::Unit> kept;
+		Trim trim;
+		float64 origin = 0.;
+		float64 start = 0.;
+	};
 
 	VoiceLiveText(
 		not_null<Ui::RpWidget*> parent,
@@ -75,13 +82,19 @@ public:
 		not_null<Speech::Recognizer*> recognizer,
 		not_null<VoiceRecordButton*> level,
 		Fn<void()> settings,
-		Fn<void(QString)> send);
+		Fn<void(QString)> send,
+		bool allowAi = true);
 	~VoiceLiveText();
 
 	void place(QRect bar, int trailing);
 	void pause();
 	void resume(float64 shift);
 	void setTrim(Trim trim, bool dragging);
+	void trimApplied(float64 origin);
+	[[nodiscard]] std::optional<QString> editedText() const;
+	void restoreEditedText(QString text);
+	[[nodiscard]] rpl::producer<> edits() const;
+	[[nodiscard]] std::optional<Dictation> dictation() const;
 	[[nodiscard]] bool handlesKeys() const;
 	[[nodiscard]] base::unique_qptr<Ui::RpWidget> createGhost();
 
@@ -164,6 +177,7 @@ private:
 	std::vector<Speech::Recognizer::Unit> _kept;
 	std::optional<QString> _head;
 	std::optional<QString> _fixed;
+	rpl::event_stream<> _edits;
 	std::optional<QString> _original;
 	TextWithEntities _marked;
 	QString _shown;
@@ -182,17 +196,25 @@ private:
 	Extent _to;
 	Trim _trim;
 	std::optional<Trim> _drag;
+	float64 _origin = 0.;
 	float64 _start = 0.;
 	float64 _glow = 0.;
 	crl::time _rebuildDuration = 0;
 	mtpRequestId _styleRequestId = 0;
 	int _trailing = 0;
 	int _textHeight = 0;
+	const bool _allowAi = true;
 	bool _paused = false;
 	bool _styling = false;
 	bool _originalFixed = false;
 	bool _completing = false;
+	bool _uncertain = false;
+	bool _cut = false;
 
 };
+
+[[nodiscard]] HistoryTranscription ComposeTranscription(
+	const VoiceLiveText::Dictation &dictation,
+	not_null<const Speech::Recognizer*> recognizer);
 
 } // namespace HistoryView::Controls

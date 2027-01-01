@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace HistoryView {
 class Element;
+struct SelectionModeResult;
 } // namespace HistoryView
 
 namespace Window {
@@ -22,6 +23,9 @@ namespace Ui {
 
 class RpWidget;
 struct ChatPaintContext;
+
+[[nodiscard]] bool SelectionBlocksSendingAnimation(
+	HistoryView::SelectionModeResult selection);
 
 struct MessageSendingReveal {
 	crl::time duration = 0;
@@ -47,13 +51,15 @@ public:
 		Fn<Ui::ChatPaintContext()> paintContext;
 	};
 
-	void appendSending(MessageSendingAnimationFrom from);
+	void appendSending(
+		MessageSendingAnimationFrom from,
+		FullMsgId created = {});
 	[[nodiscard]] std::optional<MessageSendingReveal> startAnimation(
 		SendingTarget &&target,
 		bool textFlightOnly = false);
-	void startPendingTextFlights(
+	void startPendingFlights(
 		const std::vector<not_null<HistoryView::Element*>> &views,
-		Fn<void(not_null<HistoryItem*>)> start);
+		Fn<void(not_null<HistoryItem*>, bool textOnly)> start);
 	void dropPendingSnapshot(not_null<HistoryItem*> item);
 
 	[[nodiscard]] bool hasAnimatedMessage(not_null<HistoryItem*> item) const;
@@ -68,9 +74,10 @@ private:
 	};
 
 	void subscribeToDestructions();
+	void showPendingSnapshot(FullMsgId id);
 
 	const not_null<Window::SessionController*> _controller;
-	base::flat_map<MsgId, Pending> _itemSendPending;
+	base::flat_map<FullMsgId, Pending> _itemSendPending;
 
 	base::flat_map<
 		not_null<HistoryItem*>,

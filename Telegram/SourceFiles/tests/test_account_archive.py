@@ -40,9 +40,9 @@ def test_forced_logout_saves_before_the_wipe():
 def test_pending_notice_is_shown_after_logout_finished():
     account = ACCOUNT.read_text(encoding="utf-8")
     logged_out = account[account.index("void Account::loggedOut()"):]
-    logged_out = logged_out[:logged_out.index("}\n")]
+    logged_out = logged_out[:logged_out.index("\n}\n")]
 
-    assert logged_out.index("local().reset();") < logged_out.index("AccountArchive::NotifyPending();")
+    assert logged_out.index("local().reset(") < logged_out.index("AccountArchive::NotifyPending();")
 
 
 def test_live_mirror_and_frozen_copy_are_wired():

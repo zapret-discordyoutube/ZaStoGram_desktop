@@ -269,12 +269,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_fave_sticker_limit_more#one" = "An older sticker was replaced with this one.\nYou can {link} to {count} sticker.";
 "lng_fave_sticker_limit_more#other" = "An older sticker was replaced with this one.\nYou can {link} to {count} stickers.";
 "lng_fave_sticker_limit_link" = "increase the limit";
+"lng_fave_sticker_limit_final" = "An older sticker was replaced with this one.";
 
 "lng_saved_gif_limit_title#one" = "Limit of {count} GIF Reached";
 "lng_saved_gif_limit_title#other" = "Limit of {count} GIFs Reached";
 "lng_saved_gif_limit_more#one" = "An older GIF was replaced with this one.\nYou can {link} to {count} GIF.";
 "lng_saved_gif_limit_more#other" = "An older GIF was replaced with this one.\nYou can {link} to {count} GIFs.";
 "lng_saved_gif_limit_link" = "increase the limit";
+"lng_saved_gif_limit_final" = "An older GIF was replaced with this one.";
 
 "lng_caption_limit_title" = "Limit Reached";
 "lng_caption_limit1#one" = "Sorry, you can't use more than **{count}** character in media captions.";
@@ -406,6 +408,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_pinned_pin_old_sure" = "Do you want to pin an older message while leaving a more recent one pinned?";
 "lng_pinned_pin" = "Pin";
 "lng_pinned_unpin" = "Unpin";
+"lng_undo_unpinned" = "Message unpinned";
+"lng_undo_unpinned_many#one" = "{count} message unpinned";
+"lng_undo_unpinned_many#other" = "{count} messages unpinned";
+"lng_undo_unpinned_all" = "All messages unpinned";
+"lng_undo_pinned_hidden" = "Pinned messages hidden";
 "lng_pinned_notify" = "Notify all members";
 "lng_pinned_also_for_other" = "Also pin for {user}";
 "lng_pinned_messages_title#one" = "{count} pinned message";
@@ -426,6 +433,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_iv_editor_save_draft_failed_error" = "Could not save the draft.\n\nError: {error}";
 "lng_iv_editor_close_now" = "Close now";
 "lng_edit_photo_editor_hint" = "Left-click on the photo to edit.";
+"lng_edit_video_editor_hint" = "Left-click on the video to edit.";
 "lng_edit_caption_attach" = "Sorry, you can't attach new media while editing a message.";
 "lng_edit_caption_voice" = "Sorry, you can't edit messages when you have an unsent voice message.";
 
@@ -574,8 +582,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_bio_placeholder" = "Bio";
 
-"lng_collectible_username_title" = "{username} is a collectible username that belongs to";
-"lng_collectible_username_info" = "This username was bought on **Fragment** on {date} for {price}";
 "lng_collectible_username_copy" = "Copy Link";
 "lng_collectible_phone_title" = "{phone} is a collectible phone number that belongs to";
 "lng_collectible_phone_info" = "This phone number was bought on **Fragment** on {date} for {price}";
@@ -814,10 +820,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_shortcuts_show_chat_preview" = "Show chat preview";
 "lng_shortcuts_record_voice_message" = "Record Voice Message";
 "lng_shortcuts_record_round_message" = "Record Round Message";
+"lng_shortcuts_call_microphone" = "Mute or unmute microphone";
+"lng_shortcuts_call_camera" = "Turn camera on or off";
 "lng_shortcuts_admin_log" = "Group/Channel Recent Actions";
 
 "lng_attach" = "Add attachment";
 "lng_attach_replace" = "Replace attachment";
+"lng_attach_replace_gif" = "Replace with GIF";
 "lng_emoji_sticker_gif" = "Choose emoji, sticker or gif";
 "lng_bot_keyboard_show" = "Show bot keyboard";
 "lng_bot_keyboard_hide" = "Hide bot keyboard";
@@ -831,6 +840,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_chat_message" = "Do you know what time it is?";
 
 "lng_settings_section_filters" = "Folders";
+
+"lng_settings_plain_mode" = "Plain mode";
+"lng_settings_chat_style_plain" = "Plain";
+"lng_settings_chat_style_bubbles" = "Bubbles";
 
 "lng_settings_section_background" = "Chat wallpaper";
 "lng_settings_bg_from_gallery" = "Choose from gallery";
@@ -994,6 +1007,35 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_passcode_title" = "Local passcode";
 "lng_settings_sessions_title" = "Active sessions";
 "lng_settings_sessions_about" = "Manage your sessions on all your devices.";
+"lng_settings_accept_secret_chats" = "Accept secret chats on this device";
+"lng_settings_accept_secret_chats_failed" = "Couldn’t update the setting for incoming secret chats. Please try again.";
+"lng_settings_secret_chats" = "Secret chats";
+"lng_settings_secret_map_previews" = "Map previews";
+"lng_secret_map_ask" = "Show map previews in secret chats? Telegram will receive the coordinates of locations shown in all your secret chats on this device.";
+"lng_secret_map_open" = "Open in Maps";
+"lng_settings_secret_link_previews" = "Link previews";
+"lng_secret_history_deletion_failed" = "Telegram couldn’t delete this history. Please try again.";
+"lng_secret_deletion_not_saved" = "Deletion could not be saved yet. Keep Telegram open to retry.";
+"lng_secret_forward_chat" = "Secret Chat";
+"lng_secret_forward_unavailable" = "Some of these messages can’t be forwarded to a secret chat.";
+"lng_secret_forward_started" = "Forwarding messages…";
+"lng_secret_forward_failed" = "Couldn’t send all messages to the secret chat. Check the chat before retrying.";
+"lng_secret_action_busy" = "Telegram is busy. Please try again in a moment.";
+"lng_secret_message_not_saved" = "This message couldn’t be saved on this device. Try sending it again.";
+"lng_secret_send_retry" = "Try Again";
+"lng_secret_chats_locked_title" = "Secret chats unavailable";
+"lng_secret_article_send_text" = "Send this article as formatted text? Attachments and article layout will be omitted.";
+"lng_secret_article_empty" = "Add text or a caption to send this article in a secret chat.";
+"lng_secret_chats_locked_about" = "Telegram couldn’t open the secret chats saved on this device. You can still use your other chats. Try again to reopen secret chats.";
+"lng_secret_chats_locked_version" = "This version of Telegram can’t open the secret chats saved on this device. Their data is still here. You can continue using your other chats.";
+"lng_secret_chats_reset" = "Delete secret chats";
+"lng_secret_chats_reset_title" = "Delete all secret chats on this device?";
+"lng_secret_chats_reset_about" = "This permanently deletes the secret chat history and media saved for this account on this device. Other participants keep their copies. You’ll stay signed in and can start new secret chats.";
+"lng_secret_chats_reset_done" = "Secret chats deleted. You can start a new secret chat.";
+"lng_secret_chats_reset_failed" = "Telegram couldn’t finish resetting secret chats. Please try again.";
+"lng_secret_chats_locked_retry" = "Try again";
+"lng_secret_chats_locked_still" = "Telegram still couldn’t open your secret chats. Their data is still on this device. You can close this message and try again later.";
+"lng_secret_chats_locked_unlocked" = "Secret chats are unlocked.";
 "lng_settings_archive_title" = "Archive Settings";
 "lng_settings_new_unknown" = "New chats from unknown users";
 "lng_settings_auto_archive" = "Archive and Mute";
@@ -1203,6 +1245,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_manage_remove_dictionary" = "Remove Dictionary";
 
 "lng_settings_gift_premium" = "Premium Gifting";
+"lng_settings_gift_market" = "Gift Market";
 
 "lng_backgrounds_header" = "Choose a Wallpaper";
 "lng_theme_sure_keep" = "Keep this theme?";
@@ -1490,6 +1533,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_logout_clear_cache_about" = "Free up disk space by removing cached media.";
 "lng_logout_contact_support" = "Contact Support";
 "lng_logout_contact_support_about" = "Tell us about any issues. Logging out doesn't usually help.";
+"lng_logout_secret_chats_about" = "Logging out deactivates all Secret Chats.";
 "lng_sure_logout" = "Are you sure you want to log out?";
 "lng_sure_logout_wallet_local#one" = "Your Gram wallet's keys are stored only on this device and Telegram has no backup of them. Continuing destroys them — only your recovery phrase can restore the wallet.";
 "lng_sure_logout_wallet_local#other" = "{count} of your Gram wallets have their keys stored only on this device, with no Telegram backup. Continuing destroys them — only their recovery phrases can restore them.";
@@ -1600,11 +1644,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_sessions_incomplete_about" = "The devices above have no access to your messages. The code was entered correctly, but no correct password was given.";
 "lng_sessions_info" = "Info";
 "lng_sessions_terminate" = "Terminate Session";
+"lng_sessions_setting_failed" = "Couldn’t update the session setting. Please try again.";
 "lng_sessions_application" = "Application";
 "lng_sessions_system" = "System version";
 "lng_sessions_browser" = "Browser";
 "lng_sessions_ip" = "IP address";
 "lng_sessions_location" = "Location";
+"lng_sessions_location_by_ip" = "Location based on the IP address";
 "lng_sessions_location_about" = "This location estimate is based on the IP address and may not always be accurate.";
 "lng_sessions_about_apps" = "The official Telegram app is available for Android, iPhone, iPad, Windows, macOS and Linux.";
 
@@ -2228,6 +2274,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_manage_peer_make_private_title" = "Make Channel Private?";
 "lng_manage_peer_make_private_text" = "Your channel's public link {link} will be removed, and this username will become available to anyone. Continue?";
 "lng_manage_peer_make_private_hide_link" = "Your channel's public link {link} will be deactivated. Continue?";
+"lng_manage_peer_make_private_title_group" = "Make Group Private?";
+"lng_manage_peer_make_private_text_group" = "Your group's public link {link} will be removed, and this username will become available to anyone. Continue?";
+"lng_manage_peer_make_private_hide_link_group" = "Your group's public link {link} will be deactivated. Continue?";
 "lng_manage_peer_no_forwards_title" = "Content protection";
 "lng_manage_peer_no_forwards" = "Restrict saving content";
 "lng_manage_peer_no_forwards_about" = "Members won't be able to copy, save or forward content from this group.";
@@ -3317,7 +3366,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_group_invite_members#other" = "{count} members, among them:";
 "lng_channel_invite_private" = "This channel is private.\nPlease join it to continue viewing its content.";
 
-"lng_channel_invite_subscription_button" = "Subscribe";
 "lng_channel_invite_subscription_title" = "Subscribe to the Channel";
 "lng_channel_invite_subscription_about" = "Do you want to subscribe for {channel} for {price} per month?";
 "lng_channel_invite_subscription_terms" = "By subscribing you agree to the {link}.";
@@ -3507,6 +3555,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_bot_new_thread_title" = "New Thread";
 "lng_bot_new_thread_about" = "Type any message to create a new thread.";
 "lng_bot_off_thread_ph" = "Off-thread message";
+"lng_bot_off_thread_messages" = "Off-thread messages";
+"lng_bot_continue_thread" = "Continue last thread";
 
 "lng_attach_failed" = "Failed";
 "lng_attach_file" = "File";
@@ -4909,6 +4959,41 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_resale_early" = "You will be able to resell this gift in {duration}.";
 "lng_gift_transfer_early" = "You will be able to transfer this gift in {duration}.";
 "lng_gift_resale_transfer_early_title" = "Try Later";
+"lng_gift_market_search" = "Search collectibles";
+"lng_gift_market_my_money" = "My Money";
+"lng_gift_market_collection" = "Collection";
+"lng_gift_market_collections#one" = "{count} Collection";
+"lng_gift_market_collections#other" = "{count} Collections";
+"lng_gift_market_collections_title" = "Collections";
+"lng_gift_market_collections_limit#one" = "You can select up to {count} collection.";
+"lng_gift_market_collections_limit#other" = "You can select up to {count} collections.";
+"lng_gift_market_filter_reset" = "Reset";
+"lng_gift_market_filter_show" = "Show Results";
+"lng_gift_market_stars_only" = "Show listings for stars only";
+"lng_gift_market_models_title" = "Models";
+"lng_gift_market_backdrops_title" = "Backdrops";
+"lng_gift_market_symbols_title" = "Symbols";
+"lng_gift_market_search_models" = "Search models";
+"lng_gift_market_search_backdrops" = "Search backdrops";
+"lng_gift_market_search_symbols" = "Search symbols";
+"lng_gift_market_select_crafted" = "Select all crafted models";
+"lng_gift_market_crafted_count#one" = "{count} model";
+"lng_gift_market_crafted_count#other" = "{count} models";
+"lng_gift_market_filter_by" = "Filter Gift Market by {name}";
+"lng_gift_market_send_as_gift" = "Send as a Gift";
+"lng_gift_market_choose_recipient" = "Choose Recipient";
+"lng_gift_market_sent_title" = "Gift sent";
+"lng_gift_market_sent_text" = "{gift} is on its way to {user}.";
+"lng_gift_market_no_matches" = "No Matching Gifts";
+"lng_gift_market_unlisted#one" = "{count} such gift exists, but it’s not for sale.";
+"lng_gift_market_unlisted#other" = "{count} such gifts exist, but they’re not for sale.";
+"lng_gift_market_unlisted_more#one" = "{count} more such gift exists, but it’s not for sale.";
+"lng_gift_market_unlisted_more#other" = "{count} more such gifts exist, but they’re not for sale.";
+"lng_gift_market_unlisted_view" = "View Anyway {arrow}";
+"lng_gift_market_unlisted_unavailable" = "Can’t show matching gifts for this search.";
+"lng_gift_market_unlisted_title" = "Not for Sale";
+"lng_gift_market_unlisted_offers" = "Available for offers";
+"lng_gift_market_unlisted_no_offers" = "Not available for offers";
 "lng_gift_collection_add" = "Add Collection";
 "lng_gift_collection_new_title" = "Create a New Collection";
 "lng_gift_collection_new_text" = "Choose a name for your collection and start adding your gifts there.";
@@ -4970,6 +5055,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_craft_unavailable" = "Crafting unavailable";
 "lng_gift_craft_when" = "This gift will become available for crafting on {date} at {time}.";
 "lng_gift_craft_address_error" = "This gift has been exported to the blockchain and can't be used as the primary gift for crafting.";
+"lng_gift_craft_prepare_failed" = "Could not prepare the gifts from your wallet. Nothing was crafted.";
+"lng_gift_craft_wallet_move#one" = "{count} gift from your wallet will move to My Gifts.";
+"lng_gift_craft_wallet_move#other" = "{count} gifts from your wallet will move to My Gifts.";
+"lng_gift_craft_wallet_return" = "We'll try to move the crafted gift back to your wallet.";
+"lng_gift_craft_return_failed" = "Could not move the crafted gift to your wallet.";
 
 "lng_auction_about_title" = "Auction";
 "lng_auction_about_subtitle" = "Join the battle for exclusive gifts.";
@@ -5145,6 +5235,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_masks_edit_pack_button" = "Edit Masks";
 "lng_stickers_not_found" = "Sticker set not found.";
 "lng_stickers_packs_archived" = "Some of your unused stickers were archived to make room for the sets you activated.";
+"lng_masks_packs_archived" = "Some of your unused masks were archived to make room for the sets you activated.";
+"lng_emoji_packs_archived" = "Some of your unused emoji sets were archived to make room for the sets you activated.";
 "lng_stickers_copied" = "Link copied to clipboard.";
 "lng_stickers_copied_emoji" = "Emoji pack link copied to clipboard.";
 "lng_stickers_default_set" = "Great Minds";
@@ -5168,6 +5260,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_stickers_group_from_featured" = "Choose from trending stickers";
 "lng_stickers_nothing_found" = "No stickers found";
 "lng_stickers_remove_pack_confirm" = "Remove";
+"lng_undo_pack_removed" = "**{name}** removed";
+"lng_undo_pack_archived" = "**{name}** archived";
+"lng_undo_packs_removed#one" = "{count} pack removed";
+"lng_undo_packs_removed#other" = "{count} packs removed";
+"lng_undo_packs_archived#one" = "{count} pack archived";
+"lng_undo_packs_archived#other" = "{count} packs archived";
 "lng_stickers_archive_pack" = "Archive Stickers";
 "lng_stickers_has_been_archived" = "Sticker set has been archived.";
 "lng_emoji_group_set" = "Group emoji set";
@@ -5407,6 +5505,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_record_once_first_tooltip" = "Click to set this message to **Play Once**.";
 "lng_record_once_active_tooltip" = "The recipient will be able to listen only once.";
 "lng_record_once_active_video" = "The recipient will be able to watch only once.";
+"lng_record_shape_circle" = "Circle";
+"lng_record_shape_heart" = "Heart";
+"lng_record_shape_hexagon" = "Hexagon";
+"lng_record_shape_squircle" = "Squircle";
+"lng_record_shape_premium" = "Subscribe to {link} to record video messages in other shapes.";
+"lng_record_shape_premium_link" = "Telegram Premium";
 "lng_will_be_notified" = "Subscribers will be notified when you post.";
 "lng_wont_be_notified" = "Subscribers will receive a silent notification.";
 "lng_willbe_history" = "Select a chat to start messaging";
@@ -5419,6 +5523,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_ephemeral_command_tooltip" = "Other members won't see this message";
 "lng_ephemeral_reply_text_only" = "This type of message can't be sent in reply to this message.";
 "lng_ephemeral_reply_single_message" = "You can send only one message in reply to this message.";
+"lng_ephemeral_command_single_message" = "You can send only one file with this command.";
 "lng_ephemeral_cant_schedule" = "Ephemeral messages can't be scheduled.";
 "lng_ephemeral_updated" = "updated";
 "lng_ephemeral_revert" = "Revert";
@@ -5453,6 +5558,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_news_now" = "now";
 "lng_news_for_you" = "For You";
 "lng_news_added" = "Added";
+"lng_news_new_posts" = "New posts";
 "lng_news_for_you_empty" = "No recommended posts yet.";
 "lng_news_search_empty" = "No posts found.";
 "lng_news_interests" = "Interests";
@@ -5700,6 +5806,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_bot_emoji_status_text" = "Do you want to set this emoji status suggested by {bot}?";
 "lng_bot_emoji_status_access_text" = "{bot} requests access to set your **emoji status**. You will be able to revoke this access in the profile page of {name}.";
 "lng_bot_emoji_status_access_allow" = "Allow";
+"lng_bot_emoji_status_access_granted" = "{bot} can now change your emoji status.";
 "lng_bot_share_prepared_title" = "Share Message";
 "lng_bot_share_prepared_about" = "{bot} mini app suggests you to send this message to a chat you select.";
 "lng_bot_share_prepared_button" = "Share With...";
@@ -5803,13 +5910,40 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_dialogs_select" = "Select chats";
 "lng_dialogs_selected#one" = "{count} chat selected";
 "lng_dialogs_selected#other" = "{count} chats selected";
+"lng_dialogs_stop_bots" = "Stop and block selected bots";
 "lng_dialogs_block" = "Block selected users";
 "lng_dialogs_block_sure#one" = "Block {count} selected user? They will no longer be able to send you messages or add you to groups.";
 "lng_dialogs_block_sure#other" = "Block {count} selected users? They will no longer be able to send you messages or add you to groups.";
-"lng_dialogs_clear_sure#one" = "Clear the history of {count} selected chat for yourself? This cannot be undone.";
-"lng_dialogs_clear_sure#other" = "Clear the history of {count} selected chats for yourself? This cannot be undone.";
-"lng_dialogs_delete_sure#one" = "Delete {count} selected chat for yourself? This cannot be undone.";
-"lng_dialogs_delete_sure#other" = "Delete {count} selected chats for yourself? This cannot be undone.";
+"lng_dialogs_clear_sure#one" = "Clear the history of {count} selected chat? This cannot be undone.";
+"lng_dialogs_clear_sure#other" = "Clear the history of {count} selected chats? This cannot be undone.";
+"lng_dialogs_delete_for_all" = "Delete for everyone where possible";
+"lng_undo_action" = "Undo";
+"lng_undo_archived" = "Chat archived";
+"lng_undo_archived_many#one" = "{count} chat archived";
+"lng_undo_archived_many#other" = "{count} chats archived";
+"lng_undo_folder_removed" = "Folder {folder} removed";
+"lng_undo_contacts_deleted#one" = "{count} contact deleted";
+"lng_undo_contacts_deleted#other" = "{count} contacts deleted";
+"lng_undo_chat_link_deleted" = "Chat link deleted";
+"lng_undo_topic_deleted" = "Topic deleted";
+"lng_undo_sublist_deleted" = "Chat deleted";
+"lng_undo_chat_deleted" = "Chat deleted";
+"lng_undo_group_deleted" = "Group deleted";
+"lng_undo_channel_deleted" = "Channel deleted";
+"lng_undo_community_deleted" = "Community deleted";
+"lng_undo_group_left" = "You left the group";
+"lng_undo_channel_left" = "You left the channel";
+"lng_undo_chats_deleted#one" = "{count} chat deleted";
+"lng_undo_chats_deleted#other" = "{count} chats deleted";
+"lng_undo_history_cleared" = "History cleared";
+"lng_undo_histories_cleared#one" = "History cleared in {count} chat";
+"lng_undo_histories_cleared#other" = "History cleared in {count} chats";
+"lng_undo_messages_deleted#one" = "{count} message deleted";
+"lng_undo_messages_deleted#other" = "{count} messages deleted";
+"lng_undo_dates_deleted#one" = "Messages from {count} day deleted";
+"lng_undo_dates_deleted#other" = "Messages from {count} days deleted";
+"lng_dialogs_delete_sure#one" = "Delete {count} selected chat? This cannot be undone.";
+"lng_dialogs_delete_sure#other" = "Delete {count} selected chats? This cannot be undone.";
 "lng_dialogs_delete_leave_sure#one" = "Leave and delete {count} selected chat? This cannot be undone.";
 "lng_dialogs_delete_leave_sure#other" = "Delete {count} selected chats and leave the selected groups and channels? This cannot be undone.";
 "lng_context_mark_unread" = "Mark as unread";
@@ -5839,6 +5973,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_context_ban_user" = "Ban";
 "lng_context_unban_user" = "Unban";
 "lng_context_unban_done" = "User unbanned";
+"lng_undo_ban" = "Ban applied";
+"lng_undo_restrictions" = "Member permissions restricted";
+"lng_undo_restrictions_changed" = "Permissions have changed and could not be restored.";
 "lng_context_unban_sure" = "Unban {user} in this group?";
 "lng_context_delete_and_ban" = "Delete and ban";
 "lng_context_remove_from_group" = "Remove from group";
@@ -6124,6 +6261,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_send_media_invalid_files" = "Sorry, no valid files found.";
 "lng_send_image" = "Send an image";
 "lng_send_file" = "Send as a file";
+"lng_undo_file_removed" = "File removed";
+"lng_undo_photo_removed" = "Photo removed";
+"lng_undo_video_removed" = "Video removed";
 "lng_send_as_voice_message" = "Send as Voice Message";
 "lng_send_voice_file_failed" = "This file could not be sent as a voice message.";
 "lng_send_video" = "Send a video file";
@@ -6401,6 +6541,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_delete_for_me_chat_hint#other" = "This will delete them just for you, not for other participants of the chat.";
 "lng_delete_for_me_hint#one" = "This will delete it just for you.";
 "lng_delete_for_me_hint#other" = "This will delete them just for you.";
+"lng_delete_for_both_hint#one" = "This will delete it for both sides.";
+"lng_delete_for_both_hint#other" = "This will delete them for both sides.";
 "lng_delete_clear_for_me" = "This will clear history just for you, not for other participants of the chat.";
 "lng_edit_auto_delete_settings" = "Edit Auto-Delete Settings";
 "lng_enable_auto_delete" = "Enable Auto-Delete";
@@ -6555,6 +6697,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_mediaview_forward" = "Forward";
 "lng_mediaview_share_at_time" = "Share at {time}";
 "lng_mediaview_delete" = "Delete";
+"lng_secret_chat_send_ttl" = "Self-destruct timer";
+"lng_secret_chat_send_ttl_set" = "Self-destruct: {duration}";
+"lng_secret_chat_logout_warning" = "Your secret chats will be lost: their encryption keys exist only on this device.";
 "lng_mediaview_save_to_profile" = "Post to Profile";
 "lng_mediaview_pin_story_done" = "Story pinned";
 "lng_mediaview_pin_story_about" = "Now it will be always shown on the top.";
@@ -7169,6 +7314,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_audio_transcribe_trials_left#one" = "You have {count} free transcription left until {date}.";
 "lng_audio_transcribe_trials_left#other" = "You have {count} free transcriptions left until {date}.";
 "lng_audio_transcribe_trials_over" = "You have used all your free transcriptions this week. Wait until {date} to use it again or subscribe to {link} now.";
+"lng_audio_transcribe_show" = "Show transcript";
 
 "lng_rights_edit_admin" = "Admin rights";
 "lng_rights_edit_admin_header" = "What can this admin do?";
@@ -7244,6 +7390,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_slowmode_seconds#other" = "{count} seconds";
 
 "lng_payment_confirm_title" = "Confirm payment";
+"lng_undo_paid_messages#one" = "Sending {count} message for {amount}";
+"lng_undo_paid_messages#other" = "Sending {count} messages for {amount}";
 "lng_payment_confirm_text#one" = "{name} charges **{count}** Star per message.";
 "lng_payment_confirm_text#other" = "{name} charges **{count}** Stars per message.";
 "lng_payment_confirm_amount#one" = "**{count}** Star";
@@ -8467,6 +8615,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_keys_legend_edit_last" = "Edit the last message";
 "lng_keys_legend_reply_prev" = "Reply to previous message";
 "lng_keys_legend_reply_next" = "Reply to next message";
+"lng_keys_legend_emoji_panel" = "Open emoji, stickers and GIFs";
+"lng_keys_legend_emoji_tabs" = "Switch tabs in the emoji panel";
 "lng_keys_legend_attach" = "Attach a file";
 "lng_keys_legend_paste_plain" = "Paste as plain text";
 
@@ -8762,6 +8912,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_stories_reaction_as_message" = "Send reaction as a private message";
 
 "lng_stories_album_add" = "Add Album";
+"lng_undo_stories_album#one" = "{count} story removed from album";
+"lng_undo_stories_album#other" = "{count} stories removed from album";
 "lng_stories_album_new_title" = "Create a New Album";
 "lng_stories_album_new_button" = "New Album";
 "lng_stories_album_new_text" = "Choose a name for your album and start adding your stories there.";
@@ -9131,6 +9283,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_frozen_text3" = "Appeal via {link} before {date}, or your account will be deleted.";
 "lng_frozen_appeal_button" = "Submit an Appeal";
 
+"lng_sim_lock_title" = "Confirm Your SIM";
+"lng_sim_lock_about" = "Telegram is paused on this account until its SIM card is confirmed. Open Telegram on a phone with the SIM card for {phone} to continue.";
+"lng_sim_lock_switch" = "Switch account";
+
 "lng_age_verify_title" = "Age Verification";
 "lng_age_verify_mobile" = "Please open this media in the official Telegram app for Android or iOS to verify your age.";
 "lng_age_verify_here" = "This is a one-time process using your phone's camera. Your selfie will not be stored by Telegram.";
@@ -9321,14 +9477,36 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_row_items#other" = "{count} items";
 "lng_wallet_rows_title" = "Transactions";
 "lng_wallet_rows_collectibles" = "Collectibles";
-"lng_wallet_collectible_username_about" = "The {username} username on Telegram.";
 "lng_wallet_collectible_number_about" = "The anonymous number {number} that can be used to create a Telegram account that is not tied to a SIM card.";
 "lng_wallet_collectible_nft_about" = "A collectible stored on The Open Network (TON) blockchain.";
+"lng_wallet_collectible_purchased" = "Purchased";
+"lng_wallet_collectible_bought_for" = "Bought for";
 "lng_wallet_collectible_send" = "Send {name}";
 "lng_wallet_collectible_not_owned" = "This collectible is no longer in your wallet.";
 "lng_wallet_collectible_transfer_on_sale" = "Unlist this gift from sale before transferring it.";
 "lng_wallet_collectible_own_wallet" = "This collectible is already in your wallet.";
 "lng_wallet_collectible_show_in_gifts" = "also show in my gifts";
+"lng_wallet_collectible_username" = "Telegram username";
+"lng_wallet_collectible_link_to" = "Link to…";
+"lng_wallet_collectible_link_username_to" = "Link Username to";
+"lng_wallet_collectible_your_profile" = "Your Profile";
+"lng_wallet_collectible_your_wallet" = "Your Wallet";
+"lng_wallet_collectible_linked" = "linked";
+"lng_wallet_collectible_linked_to" = "Linked to {name}";
+"lng_wallet_collectible_also_linked_to" = "Also linked to {name}";
+"lng_wallet_collectible_relink_title" = "Relink username";
+"lng_wallet_collectible_relink_none" = "{username} is not linked yet.\n\nLink it to {name}?";
+"lng_wallet_collectible_relink_wallet" = "{username} is linked to Your Wallet.\n\nLink it to {name} as well?";
+"lng_wallet_collectible_relink_peer" = "{username} is linked to {from}.\n\nLink it to {name} instead?";
+"lng_wallet_collectible_relink_both" = "{username} is linked to {from} and Your Wallet.\n\nLink it to {name} instead? Your Wallet will stay linked.";
+"lng_wallet_collectible_reassign_proceed" = "Proceed";
+"lng_wallet_collectible_link_wallet_title" = "Link to Your Wallet";
+"lng_wallet_collectible_link_wallet_text" = "Link {username} to Your Wallet through TON DNS? You'll send {amount} to the username's contract. You keep the username and any existing link on Telegram.";
+"lng_wallet_collectible_link_button" = "Link";
+"lng_wallet_collectible_link_pending" = "Transaction pending. Check again later.";
+"lng_wallet_collectible_link_bot_text" = "Pay {amount} once to link {username} to {name}? The fee covers all your bots. The username stays in Your Wallet.";
+"lng_wallet_collectible_bot_pending" = "Waiting for permission to use {username} with bots. Check again later.";
+"lng_wallet_collectible_link_bot_retry" = "Only continue if Your Wallet shows that the payment for {username} failed. Otherwise you could pay twice.";
 "lng_wallet_card_add" = "Add to Card";
 "lng_wallet_card_remove" = "Remove from Card";
 "lng_wallet_card_apply_color" = "Apply Color";
@@ -9396,6 +9574,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_staking_withdraw_any" = "Withdraw any time";
 "lng_wallet_staking_staked" = "{amount} staked";
 "lng_wallet_staking_yearly" = "+{rate}% ({amount}) per year";
+"lng_wallet_staking_monthly" = "+{amount} / month";
 "lng_wallet_staking_about_earn_title" = "Earn";
 "lng_wallet_staking_about_earn_text" = "Get {rate}% per year on staked Grams. Rewards arrive every 18 hours.";
 "lng_wallet_staking_about_withdraw_title" = "Withdraw";
@@ -9445,6 +9624,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_profile_balance_public" = "Your balance is public due to blockchain transparency.";
 "lng_wallet_profile_balance_owns#one" = "{name} owns {amount} Gram\non the TON blockchain.";
 "lng_wallet_profile_balance_owns#other" = "{name} owns {amount} Grams\non the TON blockchain.";
+"lng_wallet_profile_balance_owns_staked" = "{name} owns {total},\nincluding {amount} staked.";
 "lng_wallet_profile_balance_none" = "{name} doesn't own\nany Grams yet.";
 "lng_wallet_profile_how_works" = "How does it work?";
 "lng_wallet_send_user_title" = "Send to {user}";
@@ -9924,5 +10104,61 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_dictation_enhancing" = "Enhancing…";
 "lng_dictation_all_styles" = "All Styles";
 "lng_dictation_original" = "Restore Original";
+"lng_secret_chat_start" = "Start Secret Chat";
+"lng_secret_chat_start_sure" = "Are you sure you want to start a secret chat with {user}?";
+"lng_secret_chat_start_button" = "Start";
+"lng_secret_chat_waiting" = "Waiting for {user} to get online...";
+"lng_secret_chat_joined" = "{user} joined your secret chat";
+"lng_secret_chat_created" = "You joined the secret chat";
+"lng_secret_chat_closed" = "Secret chat cancelled";
+"lng_secret_chat_key_title" = "Encryption Key";
+"lng_secret_chat_key_not_ready" = "The encryption key is not ready yet.";
+"lng_secret_chat_key_about" = "This image and text were derived from the encryption key for this secret chat with {user}.";
+"lng_secret_chat_key_about_verify" = "If they look the same on {user}'s device, end-to-end encryption is guaranteed.";
+"lng_secret_chat_key_link" = "Learn more at telegram.org";
+"lng_secret_chat_delete_button" = "Delete Chat";
+"lng_secret_chat_delete_sure" = "Are you sure you want to delete this secret chat?";
+"lng_secret_chat_report_sure" = "Report this secret chat for spam and delete it from your chat list?";
+"lng_secret_chat_report_failed" = "Could not report this secret chat. Please try again later.";
+"lng_secret_chat_about_header" = "Secret chats:";
+"lng_secret_chat_about1" = "Use end-to-end encryption";
+"lng_secret_chat_about2" = "Leave no trace on our servers";
+"lng_secret_chat_about3" = "Have a self-destruct timer";
+"lng_secret_chat_about4" = "Do not allow forwarding";
+"lng_secret_chat_ttl_title" = "Self-Destruct Timer";
+"lng_secret_chat_ttl_off" = "off";
+
+"lng_agent_add_key" = "Add Your AI API key";
+"lng_agent_add_key_about" = "This chatbot works only if you have an active subscription for an AI service.";
+"lng_agent_connect_title" = "Connect API Key";
+"lng_agent_provider_title" = "Provider";
+"lng_agent_provider_about" = "Select the AI provider you have an account with.";
+"lng_agent_key_title" = "API Key";
+"lng_agent_key_label" = "API key";
+"lng_agent_key_placeholder" = "Paste your {vendor} API key";
+"lng_agent_key_invalid" = "Invalid API key";
+"lng_agent_key_about" = "Get your API key or API token in {link}.";
+"lng_agent_key_about_link" = "your AI provider's settings";
+"lng_agent_connect_button" = "Connect {title}";
+"lng_agent_connecting" = "Connecting…";
+"lng_agent_provider_unavailable" = "{title} did not respond. Try again later.";
+"lng_agent_connected_title" = "{title} connected!";
+"lng_agent_connected_text" = "You can now use {bot}.";
+"lng_agent_add_another" = "Add Another Provider";
+"lng_agent_delete_hint" = "Right-click a provider to delete it.";
+"lng_agent_effort_fast" = "Fast";
+"lng_agent_effort_medium" = "Medium";
+"lng_agent_effort_expert" = "Expert";
+"lng_agent_effort_ultra" = "Ultra";
+"lng_agent_model_status" = "{model} · {effort}";
+"lng_agent_choose_model" = "Choose model";
+"lng_agent_models_search" = "Search models";
+"lng_agent_models_search_count#one" = "Search {count} model";
+"lng_agent_models_search_count#other" = "Search {count} models";
+"lng_agent_effort_title" = "Effort";
+"lng_agent_model_invalid" = "This model is not available. Choose another one.";
+"lng_agent_effort_invalid" = "This effort is not available for the model.";
+"lng_agent_provider_invalid" = "This AI provider is not available.";
+"lng_agent_key_missing" = "Connect an API key for this provider first.";
 
 // Keys finished

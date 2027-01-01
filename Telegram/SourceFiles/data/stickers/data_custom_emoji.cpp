@@ -383,6 +383,9 @@ void CustomEmojiLoader::check() {
 			sizeOverride);
 	};
 	auto put = [=, key = cacheKey(document)](QByteArray value) {
+		if (!key) {
+			return;
+		}
 		const auto size = value.size();
 		if (size <= Storage::kMaxFileInMemory) {
 			document->owner().cacheEmoji().put(key, std::move(value));

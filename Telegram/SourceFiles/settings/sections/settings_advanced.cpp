@@ -948,7 +948,6 @@ void BuildOpenGLOption(SectionBuilder &builder) {
 #endif
 
 void BuildPerformanceSection(SectionBuilder &builder) {
-	const auto controller = builder.controller();
 	builder.addDivider();
 	builder.addSkip();
 	builder.addSubsectionTitle({
@@ -960,10 +959,8 @@ void BuildPerformanceSection(SectionBuilder &builder) {
 	builder.addButton({
 		.id = u"advanced/power_saving"_q,
 		.title = tr::lng_settings_power_menu(),
+		.targetSection = PowerSavingId(),
 		.st = &st::settingsButtonNoIcon,
-		.onClick = [=] {
-			controller->window().show(Box(PowerSavingBox, PowerSaving::Flags()));
-		},
 		.keywords = { u"power"_q, u"saving"_q, u"battery"_q, u"animation"_q },
 	});
 
@@ -1522,7 +1519,7 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 	}
 	auto options = (Ui::SlideWrap<Ui::VerticalLayout>*)nullptr;
 	auto check = (Ui::SettingsButton*)nullptr;
-	builder.scope([&] {
+	const auto addOptions = [&] {
 		check = builder.addButton({
 			.id = u"advanced/check_update"_q,
 			.title = tr::lng_settings_check_now(),
@@ -1534,9 +1531,11 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 			},
 			.keywords = { u"check"_q, u"update"_q, u"version"_q },
 		});
-	}, std::move(optionsShown), [&](auto wrap) {
-		options = wrap;
-	});
+	};
+	builder.scope(
+		addOptions,
+		std::move(optionsShown),
+		[&](auto wrap) { options = wrap; });
 
 	if (check && container) {
 		const auto update = Ui::CreateChild<Ui::SettingsButton>(

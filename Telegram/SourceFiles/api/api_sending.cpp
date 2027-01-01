@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "api/api_sending.h"
 
+#include "api/api_media.h"
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
 #include "base/random.h"
@@ -25,18 +26,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_histories.h"
 #include "data/data_media_types.h"
 #include "data/data_photo.h"
+#include "data/data_secret_chat.h"
 #include "data/data_session.h"
 #include "data/data_user.h" // UserData::name
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_helpers.h" // NewMessageFlags.
+#include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
+#include "secret_chats/secret_chats_attach.h"
+#include "secret_chats/secret_chats_instance.h"
 #include "storage/file_upload.h"
 #include "storage/localimageloader.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/text/text_entity.h" // TextWithEntities.
+#include "ui/toast/toast.h"
 #include "ui/item_text_options.h" // Ui::ItemTextOptions.
 
 namespace Api {
@@ -175,6 +181,7 @@ void SendSimpleMedia(SendAction action, MTPInputMedia inputMedia) {
 			Data::Histories::ReplyToPlaceholder(),
 			std::move(inputMedia),
 			MTPstring(),
+			MTPVector<MTPTranscriptionTimestamp>(), // transcription_timestamps
 			MTP_long(randomId),
 			MTPReplyMarkup(),
 			MTPvector<MTPMessageEntity>(),
@@ -336,6 +343,7 @@ void SendExistingMedia(
 				Data::Histories::ReplyToPlaceholder(),
 				inputMedia(),
 				MTP_string(captionText),
+				MTPVector<MTPTranscriptionTimestamp>(), // transcription_timestamps
 				MTP_long(randomId),
 				MTPReplyMarkup(),
 				sentEntities,
@@ -635,6 +643,7 @@ void SendMusicSelectionBatch(
 							MTPstring()))
 						: inputMedia),
 					MTP_string(item.caption.text),
+					MTPVector<MTPTranscriptionTimestamp>(), // transcription_timestamps
 					MTP_long(item.randomId),
 					MTPReplyMarkup(),
 					entities,
@@ -712,20 +721,104 @@ bool IsEphemeralCommandMedia(const MessageToSend &message) {
 			PrepareExistingMediaCaption(message.textWithTags).text);
 }
 
+void SendSecretText(
+		const MessageToSend &message,
+		Fn<void(bool)> finished) {
+	SendSecretTextWithId(
+		message,
+		finished
+			? [done = std::move(finished)](MsgId id) { done(bool(id)); }
+			: Fn<void(MsgId)>());
+}
+
+void SendSecretTextWithId(
+		const MessageToSend &message,
+		Fn<void(MsgId)> finished) {
+	const auto history = message.action.history;
+	const auto peer = history->peer->asSecretChat();
+	Expects(peer != nullptr);
+
+	auto &session = history->session();
+	session.api().sendAction(message.action);
+	auto text = TextWithEntities{
+		message.textWithTags.text,
+		TextUtilities::ConvertTextTagsToEntities(message.textWithTags.tags),
+	};
+	const auto flags = Ui::ItemTextOptions(history, session.user()).flags;
+	TextUtilities::PrepareForSending(text, flags);
+	const auto reply = message.action.replyTo.messageId;
+	const auto replyTo = (reply.peer == peer->id) ? reply.msg : MsgId();
+	auto bytes = size_t(text.text.size() + message.textWithTags.text.size())
+		* sizeof(QChar);
+	for (const auto &tag : message.textWithTags.tags) {
+		bytes += sizeof(tag) + size_t(tag.id.size()) * sizeof(QChar);
+	}
+	for (const auto &entity : text.entities) {
+		bytes += sizeof(entity)
+			+ size_t(entity.data().size()) * sizeof(QChar);
+	}
+	const auto report = [finished = std::move(finished)](MsgId sent) {
+		if (finished) {
+			finished(sent);
+		} else if (!sent) {
+			Ui::Toast::Show(tr::lng_secret_message_not_saved(tr::now));
+		}
+	};
+	auto submit = [
+		peer,
+		history,
+		text = std::move(text),
+		replyTo,
+		silent = ShouldSendSilent(peer, message.action.options),
+		draft = message.textWithTags,
+		clear = message.action.clearDraft,
+		report
+	]() mutable -> SecretChats::Task<> {
+		const auto sent = co_await peer->session().secretChats().sendText(
+			peer,
+			std::move(text),
+			replyTo,
+			silent);
+		if (sent && clear) {
+			const auto local = history->localDraft(MsgId(), PeerId());
+			if (local
+				&& local->textWithTags == draft
+				&& local->reply.messageId.msg == replyTo) {
+				history->clearLocalDraft(MsgId(), PeerId());
+			}
+		}
+		report(sent);
+	};
+	auto &chats = session.secretChats();
+	if (!chats.enqueue(submit, bytes)
+		&& !chats.postControl(std::move(submit), bytes)) {
+		report(MsgId());
+	}
+}
+
 void SendExistingDocument(
 		MessageToSend &&message,
 		not_null<DocumentData*> document,
-		std::optional<MsgId> localMessageId) {
+		std::optional<MsgId> localMessageId,
+		Fn<void(MsgId)> created) {
+	const auto peer = message.action.history->peer;
+	if (const auto secret = peer->asSecretChat()) {
+		peer->session().api().sendAction(message.action);
+		peer->session().secretChats().sendExistingDocument(
+			secret,
+			document,
+			message.textWithTags,
+			(message.action.replyTo.messageId.peer == peer->id
+				? message.action.replyTo.messageId.msg
+				: MsgId()),
+			ShouldSendSilent(peer, message.action.options),
+			nullptr,
+			std::move(created));
+		return;
+	}
+	const auto spoiler = message.action.options.mediaSpoiler;
 	const auto inputMedia = [=] {
-		return MTP_inputMediaDocument(
-			MTP_flags(message.action.options.mediaSpoiler
-				? MTPDinputMediaDocument::Flag::f_spoiler
-				: MTPDinputMediaDocument::Flags(0)),
-			document->mtpInput(),
-			MTPInputPhoto(), // video_cover
-			MTPint(), // ttl_seconds
-			MTPint(), // video_timestamp
-			MTPstring()); // query
+		return PrepareExistingDocument(document, spoiler);
 	};
 	SendExistingMedia(
 		std::move(message),
@@ -766,6 +859,12 @@ void SendMusicSelection(
 		std::vector<MusicSelectionItem> items,
 		Fn<void()> done) {
 	if (items.empty()) {
+		return;
+	} else if (message.action.history->peer->isSecretChat()) {
+		SecretChats::SendMusic(std::move(message), items);
+		if (done) {
+			done();
+		}
 		return;
 	}
 
@@ -972,6 +1071,7 @@ bool SendDice(MessageToSend &message) {
 					MTP_bytes(seed))
 				: MTP_inputMediaDice(MTP_string(emoji))),
 			MTP_string(),
+			MTPVector<MTPTranscriptionTimestamp>(), // transcription_timestamps
 			MTP_long(randomId),
 			MTPReplyMarkup(),
 			MTP_vector<MTPMessageEntity>(),
@@ -991,6 +1091,10 @@ bool SendDice(MessageToSend &message) {
 }
 
 void SendLocation(SendAction action, float64 lat, float64 lon) {
+	if (action.history->peer->isSecretChat()) {
+		SecretChats::SendLocation(action, lat, lon);
+		return;
+	}
 	SendSimpleMedia(
 		action,
 		MTP_inputMediaGeoPoint(
@@ -1012,7 +1116,7 @@ MTPmessages_SendMedia::Flags PrepareSendMedia(
 		not_null<Main::Session*> session,
 		SendAction &action,
 		int &starsPaid) {
-	StripEphemeralReply(session, action.replyTo);
+	StripEphemeralReply(action);
 	session->api().sendAction(action);
 
 	const auto history = action.history;
@@ -1308,6 +1412,11 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 	const auto album = welcomeTemplate
 		? nullptr
 		: local.file->album.lock();
+	const auto target = local.history->owner().message(
+		local.file->to.replyTo.messageId);
+	const auto plain = welcomeTemplate
+		|| (local.flags & MessageFlag::Ephemeral)
+		|| (target && target->isEphemeral());
 	const auto item = local.history->addNewLocalMessage({
 		.id = local.newId.msg,
 		.flags = local.flags,
@@ -1321,9 +1430,16 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 		.groupedId = album ? album->groupId : uint64(0),
 		.effectId = local.file->to.options.effectId,
 		.suggest = HistoryMessageSuggestInfo(local.file->to.options),
+		.transcription = (plain
+			? HistoryTranscription()
+			: local.file->transcription),
 	}, local.caption, local.media);
 	if (welcomeTemplate) {
 		local.history->session().welcomeMessages().appendSending(item);
+	}
+	if (album && album->failed) {
+		item->sendFailed();
+		local.history->session().uploader().cancel(local.newId);
 	}
 }
 
@@ -1395,6 +1511,20 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 void SendConfirmedFile(
 		not_null<Main::Session*> session,
 		const std::shared_ptr<FilePrepareResult> &file) {
+	if (peerIsSecretChat(file->to.peer)) {
+		const auto peer = session->data().peerLoaded(file->to.peer);
+		if (!peer) {
+			return;
+		}
+		auto action = SendAction(
+			session->data().history(peer),
+			file->to.options);
+		action.clearDraft = false;
+		action.replyTo = file->to.replyTo;
+		session->api().sendAction(action);
+		session->secretChats().postFile(peer->asSecretChat(), file);
+		return;
+	}
 	const auto welcomeTemplate = file->to.options.welcomeTemplate;
 	if (welcomeTemplate && file->to.replaceMediaOf) {
 		return;
@@ -1435,6 +1565,28 @@ void SendConfirmedFile(
 		(local.action.options.scheduled
 			? Data::HistoryUpdate::Flag::ScheduledSent
 			: Data::HistoryUpdate::Flag::MessageSent));
+}
+
+void FailAlbumUpload(
+		not_null<Main::Session*> session,
+		not_null<SendingAlbum*> album,
+		const QString &error) {
+	album->failed = true;
+	for (const auto &part : album->items) {
+		const auto item = session->data().message(part.msgId);
+		if (!item || !item->isSending()) {
+			continue;
+		}
+		const auto randomId = part.randomId
+			? part.randomId
+			: base::RandomValue<uint64>();
+		session->api().sendMessageFail(
+			error,
+			item->history()->peer,
+			randomId,
+			part.msgId);
+		session->uploader().cancel(part.msgId);
+	}
 }
 
 } // namespace Api

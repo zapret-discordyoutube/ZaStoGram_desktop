@@ -11,8 +11,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/event_filter.h"
 #include "boxes/premium_limits_box.h"
 #include "boxes/premium_preview_box.h"
+#include "boxes/secret_chat_ttl_box.h"
 #include "boxes/send_credits_box.h"
 #include "boxes/send_files_box_reply_header.h"
+#include "boxes/send_files_box_undo.h"
 #include "boxes/send_gif_with_caption_box.h"
 #include "chat_helpers/emoji_pack_source.h"
 #include "chat_helpers/emoji_suggestions_widget.h"
@@ -38,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "editor/video/video_editor_layer.h"
 #include "editor/photo_editor_layer_widget.h"
+#include "editor/video_cover.h"
 #include "history/view/controls/history_view_characters_limit.h"
 #include "history/view/controls/history_view_compose_ai_button.h"
 #include "history/view/history_view_schedule_box.h"
@@ -61,6 +64,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/controls/compose_ai_button_factory.h"
 #include "ui/controls/emoji_button.h"
 #include "ui/effects/scroll_content_shadow.h"
+#include "ui/text/format_values.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/fields/number_input.h"
 #include "ui/widgets/menu/menu_multiline_action.h"
@@ -72,6 +76,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "window/window_undo_toast.h"
 
 #include "styles/style_boxes.h"
 #include "styles/style_chat.h"
@@ -224,7 +229,8 @@ void EditFileCaptionBox(
 		st.files.caption,
 		Ui::InputField::Mode::MultiLine,
 		tr::lng_photo_caption());
-	field->setMaxLength(maxCaptionLength);
+	const auto length = int(currentCaption.text.size());
+	field->setMaxLength(std::max(maxCaptionLength, length));
 	field->setSubmitSettings(Core::App().settings().sendSubmitWay());
 	Ui::ResizeFitChild(wrap, field);
 	if (window) {
@@ -251,20 +257,22 @@ void EditFileCaptionBox(
 				.allowPremiumEmoji = allow,
 				.fieldStyle = &st.files.caption,
 			});
-			const auto aiButton = Ui::SetupCaptionAiButton({
-				.parent = field->parentWidget(),
-				.field = field,
-				.session = &controller->session(),
-				.show = controller->uiShow(),
-				.chatStyle = chatStyle,
-			});
-			rpl::combine(
-				box->sizeValue(),
-				field->geometryValue()
-			) | rpl::on_next([=](QSize, QRect) {
-				Ui::UpdateCaptionAiButtonGeometry(aiButton, field);
-				aiButton->raise();
-			}, aiButton->lifetime());
+			if (!captionToPeer || !captionToPeer->isSecretChat()) {
+				const auto aiButton = Ui::SetupCaptionAiButton({
+					.parent = field->parentWidget(),
+					.field = field,
+					.session = &controller->session(),
+					.show = controller->uiShow(),
+					.chatStyle = chatStyle,
+				});
+				rpl::combine(
+					box->sizeValue(),
+					field->geometryValue()
+				) | rpl::on_next([=](QSize, QRect) {
+					Ui::UpdateCaptionAiButtonGeometry(aiButton, field);
+					aiButton->raise();
+				}, aiButton->lifetime());
+			}
 		}
 	}
 	field->setTextWithTags(std::move(currentCaption));
@@ -1076,6 +1084,42 @@ void SendFilesBox::refreshAllAfterChanges(int fromItem, Fn<void()> perform) {
 	updateSelectionMode();
 }
 
+void SendFilesBox::removeFileWithUndo(int index) {
+	auto removed = std::make_shared<SendFiles::RemovedFile>();
+	refreshAllAfterChanges(index, [&] {
+		removed->take(_list, index, _caption.data());
+	});
+	const auto restore = crl::guard(this, [=] {
+		if (_confirmed || _stashed || _whenReadySend || isHidden()) {
+			return;
+		}
+		const auto &added = removed->files();
+		if (!checkWith(added, _sendWay.current())) {
+			return;
+		} else if (_limits & SendFilesAllow::OnlyOne) {
+			auto queued = base::take(_list.filesToProcess);
+			const auto allowed = _list.canBeSentInSlowmodeWith(added);
+			_list.filesToProcess = std::move(queued);
+			if (!allowed) {
+				showToast(tr::lng_slowmode_no_many(tr::now));
+				return;
+			}
+		}
+		const auto at = std::min(index, int(_list.files.size()));
+		refreshAllAfterChanges(at, [&] {
+			removed->restore(_list, at, _caption.data());
+		});
+	});
+	auto action = Window::UndoAction{
+		.text = removed->text(),
+		.undo = restore,
+	};
+	Window::ShowUndoToast(
+		&_show->session(),
+		std::move(action),
+		_scroll.data());
+}
+
 void SendFilesBox::unpackArchive(int index) {
 	if (_preparing || index < 0 || index >= _list.files.size()) {
 		return;
@@ -1355,7 +1399,8 @@ bool SendFilesBox::hasSendMenu(const MenuDetails &details) const {
 }
 
 bool SendFilesBox::hasSpoilerMenu() const {
-	return !hasPrice()
+	return !_toPeer->isSecretChat()
+		&& !hasPrice()
 		&& _list.hasSpoilerMenu(_sendWay.current().sendImagesAsPhotos());
 }
 
@@ -1366,7 +1411,9 @@ bool SendFilesBox::hasSendLargePhotosOption() const {
 
 bool SendFilesBox::canMoveCaptionInCurrentSendWay() const {
 	const auto way = _sendWay.current();
-	if (!way.sendImagesAsPhotos() || !_list.canAddCaption(true)) {
+	if (_toPeer->isSecretChat()
+		|| !way.sendImagesAsPhotos()
+		|| !_list.canAddCaption(true)) {
 		return false;
 	}
 	const auto count = int(_list.files.size());
@@ -1543,12 +1590,16 @@ QImage SendFilesBox::preparePriceTagBg(QSize size) const {
 
 void SendFilesBox::addMenuButton() {
 	const auto details = _sendMenuDetails();
-	if (!hasSendMenu(details) && !canArchiveAll() && !hasArchives()) {
+	if (!hasSendMenu(details)
+		&& !_toPeer->isSecretChat()
+		&& !canArchiveAll()
+		&& !hasArchives()) {
 		return;
 	}
 
 	const auto top = addTopButton(_st.files.menu);
-	top->setClickedCallback([=] {
+	top->setClickedCallback(
+		[=] {
 		const auto &tabbed = _st.tabbed;
 		_menu = base::make_unique_q<Ui::PopupMenu>(top, tabbed.menu);
 		_menu->setForcedOrigin(Ui::PanelAnimation::Origin::TopRight);
@@ -1572,13 +1623,38 @@ void SendFilesBox::addMenuButton() {
 			_sendMenuCallback,
 			&_st.tabbed.icons,
 			position);
-		if (result == SendMenu::FillMenuResult::Failed || _menu->empty()) {
-			_menu = nullptr;
-			return true;
+		if (!_toPeer->isSecretChat()) {
+			if (result == SendMenu::FillMenuResult::Failed
+				|| _menu->empty(
+			)) {
+				_menu = nullptr;
+				return true;
+			}
+		} else {
+			_menu->addAction(
+				(_secretTtl
+					? tr::lng_secret_chat_send_ttl_set(
+						tr::now,
+						lt_duration,
+						Ui::FormatTTLTiny(_secretTtl))
+					: tr::lng_secret_chat_send_ttl(
+						tr::now)),
+				[=] { editSecretTtl(); },
+				&st::menuIconTimer);
 		}
 		_menu->popup(position);
 		return true;
 	});
+}
+
+void SendFilesBox::editSecretTtl() {
+	_show->showBox(
+		Box(
+			SecretChatSendTtlBox,
+			_secretTtl,
+			crl::guard(
+			this,
+			[=](TimeId ttl) { _secretTtl = ttl; })));
 }
 
 void SendFilesBox::initSendWay() {
@@ -1735,6 +1811,7 @@ void SendFilesBox::pushBlock(int from, int till) {
 			if (!_sendWay.current().sendImagesAsPhotos()) {
 				return;
 			}
+			_videoEditorHint.opened(&show->session());
 			Editor::OpenWithPreparedVideoFile(
 				this,
 				show,
@@ -1836,68 +1913,6 @@ void SendFilesBox::pushBlock(int from, int till) {
 			this,
 			tr::lng_choose_file(tr::now),
 			FileDialog::AllOrImagesFilter(),
-			crl::guard(this, callback));
-	};
-	const auto editCover = [=, show = _show](int index) {
-		applyBlockChanges();
-
-		const auto replace = [=](Ui::PreparedList list) {
-			if (list.files.empty()) {
-				return;
-			}
-			auto &entry = _list.files[index];
-			const auto video = entry.information
-				? std::get_if<Ui::PreparedFileInformation::Video>(
-					&entry.information->media)
-				: nullptr;
-			if (!video) {
-				return;
-			}
-			auto old = std::shared_ptr<Ui::PreparedFile>(
-				std::move(entry.videoCover));
-			entry.videoCover = std::make_unique<Ui::PreparedFile>(
-				std::move(list.files.front()));
-			Editor::OpenWithPreparedFile(
-				this,
-				show,
-				entry.videoCover.get(),
-				st::sendMediaPreviewSize,
-				crl::guard(this, [=](bool ok) {
-					if (!ok) {
-						_list.files[index].videoCover = old
-							? std::make_unique<Ui::PreparedFile>(
-								std::move(*old))
-							: nullptr;
-					}
-					refreshAllAfterChanges(from);
-				}),
-				PhotoSideLimit(true),
-				video->thumbnail.size());
-		};
-		const auto checkResult = [=](const Ui::PreparedList &list) {
-			if (list.files.empty()) {
-				return true;
-			}
-			if (list.files.front().type != Ui::PreparedFile::Type::Photo) {
-				show->showToast(tr::lng_choose_cover_bad(tr::now));
-				return false;
-			}
-			return true;
-		};
-		const auto callback = [=](FileDialog::OpenResult &&result) {
-			const auto premium = _show->session().premium();
-			FileDialogCallback(
-				std::move(result),
-				checkResult,
-				replace,
-				premium,
-				show);
-		};
-
-		FileDialog::GetOpenPath(
-			this,
-			tr::lng_choose_cover(tr::now),
-			FileDialog::ImagesFilter(),
 			crl::guard(this, callback));
 	};
 	const auto clearCover = [=](int index) {
@@ -2033,7 +2048,8 @@ void SendFilesBox::pushBlock(int from, int till) {
 				},
 					&st::menuIconCaptionShow);
 		}
-		const auto canToggleSpoiler = !hasPrice()
+		const auto canToggleSpoiler = !_toPeer->isSecretChat()
+			&& !hasPrice()
 			&& _sendWay.current().sendImagesAsPhotos()
 			&& (file.type == Ui::PreparedFile::Type::Photo
 				|| file.type == Ui::PreparedFile::Type::Video);
@@ -2148,10 +2164,17 @@ void SendFilesBox::pushBlock(int from, int till) {
 				|| _toPeer->isSelf()
 				|| _toPeer->isBot());
 		if (canEditCover) {
-			state->menu->addAction(tr::lng_context_edit_cover(tr::now), [=] {
-				editCover(fileIndex);
-			}, &st::menuIconEdit);
-
+			const auto edit = [=](Editor::CoverSource source) {
+				applyBlockChanges();
+				Editor::EditPreparedVideoCover(
+					this,
+					_show,
+					source,
+					&_list,
+					fileIndex,
+					[=] { refreshAllAfterChanges(from); });
+			};
+			SendMenu::AddEditCoverAction(state->menu.get(), edit);
 			if (file.videoCover != nullptr) {
 				state->menu->addAction(
 					tr::lng_context_clear_cover(tr::now),
@@ -2202,16 +2225,7 @@ void SendFilesBox::pushBlock(int from, int till) {
 				closeBox();
 				return;
 			}
-			refreshAllAfterChanges(index, [&] {
-				_list.files.erase(_list.files.begin() + index);
-				if (index == _list.files.size()) {
-					auto &last = _list.files.back();
-					const auto was = base::take(last.caption);
-					if (fieldText().empty() && !last.isSticker()) {
-						_caption->setTextWithTags(was);
-					}
-				}
-			});
+			removeFileWithUndo(index);
 		});
 	}, widget->lifetime());
 
@@ -2356,10 +2370,7 @@ void SendFilesBox::setupSendWayControls() {
 		captionResized();
 	}, lifetime());
 
-	_hintLabel.create(
-		this,
-		tr::lng_edit_photo_editor_hint(tr::now),
-		st::editMediaHintLabel);
+	_hintLabel.create(this, st::editMediaHintLabel);
 }
 
 bool SendFilesBox::checkWithWay(Ui::SendFilesWay way, bool silent) const {
@@ -2392,10 +2403,17 @@ void SendFilesBox::updateSendWayControls() {
 		? tr::lng_send_as_documents(tr::now)
 		: tr::lng_send_as_documents_one(tr::now));
 
-	_hintLabel->setVisible(
-		_show->session().settings().photoEditorHintShown()
-			? _list.canHaveEditorHintLabel()
-			: false);
+	const auto session = &_show->session();
+	auto hint = _sendWay.current().sendImagesAsPhotos()
+		? _videoEditorHint.text(session, _list)
+		: QString();
+	if (hint.isEmpty()
+		&& session->settings().photoEditorHintShown()
+		&& _list.canHaveEditorHintLabel()) {
+		hint = tr::lng_edit_photo_editor_hint(tr::now);
+	}
+	_hintLabel->setText(hint);
+	_hintLabel->setVisible(!hint.isEmpty());
 }
 
 void SendFilesBox::setupCaption() {
@@ -2435,8 +2453,10 @@ void SendFilesBox::setupCaption() {
 	}
 	_caption->setSubmitSettings(
 		Core::App().settings().sendSubmitWay());
-	_caption->setMaxLength(
-		Data::PremiumLimits(&_show->session()).captionLengthCurrent());
+	const auto limit = Data::PremiumLimits(
+		&_show->session()).captionLengthCurrent();
+	const auto length = int(_prefilledCaptionText.text.size());
+	_caption->setMaxLength(std::max(limit, length));
 
 	_caption->heightChanges(
 	) | rpl::on_next([=] {
@@ -2489,13 +2509,15 @@ void SendFilesBox::setupCaption() {
 		refreshMessagesCount();
 	}, _caption->lifetime());
 
-	_aiButton = Ui::SetupCaptionAiButton({
-		.parent = this,
-		.field = _caption.data(),
-		.session = &_show->session(),
-		.show = _show,
-		.chatStyle = chatStyle,
-	});
+	if (!_toPeer->isSecretChat()) {
+		_aiButton = Ui::SetupCaptionAiButton({
+			.parent = this,
+			.field = _caption.data(),
+			.session = &_show->session(),
+			.show = _show,
+			.chatStyle = chatStyle,
+		});
+	}
 }
 
 void SendFilesBox::setupCaptionAutocomplete() {
@@ -3095,6 +3117,21 @@ void SendFilesBox::send(
 				return;
 			}
 		}
+		if (_list.files.size() > 1) {
+			const auto history = _toPeer->owner().history(_toPeer);
+			const auto last = &_list.files.back(); // gets the common caption
+			if (IsEphemeralCommandFileCaption(history, caption)
+				|| ranges::any_of(_list.files, [&](const auto &file) {
+					return (&file != last)
+						&& !SkipCaption(file, way)
+						&& IsEphemeralCommandFileCaption(
+							history,
+							file.caption);
+				})) {
+				showToast(tr::lng_ephemeral_command_single_message(tr::now));
+				return;
+			}
+		}
 		_confirmed = true;
 		const auto animated = (_limits & SendFilesAllow::Gifs)
 			|| (_limits & SendFilesAllow::Videos);
@@ -3103,6 +3140,9 @@ void SendFilesBox::send(
 		options.fromStickerSet = !_caption->isHidden()
 			&& ChatHelpers::HasEmojiFromPack(_caption.data());
 		options.invertCaption = _invertCaption;
+		if (_secretTtl > 0) {
+			options.ttlSeconds = _secretTtl;
+		}
 		if (options.price > 0) {
 			for (auto &file : _list.files) {
 				file.spoiler = false;
@@ -3152,6 +3192,7 @@ void SendFilesBox::send(
 				_toPeer->owner().history(_toPeer),
 				bundle->groups.front().list.files.front().caption);
 		}
+		_confirmed = true;
 		_confirmedCallback(std::move(bundle), options, _replyTo);
 	}
 	closeBox();

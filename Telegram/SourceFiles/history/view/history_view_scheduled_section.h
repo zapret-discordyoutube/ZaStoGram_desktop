@@ -35,8 +35,7 @@ namespace Api {
 struct MessageToSend;
 struct SendOptions;
 struct SendAction;
-struct AlbumOrder;
-struct VideoCoverEdit;
+struct MediaEdit;
 } // namespace Api
 
 namespace Ui {
@@ -87,7 +86,6 @@ public:
 
 	not_null<History*> history() const;
 	Dialogs::RowDescriptor activeChat() const override;
-	bool preventsClose(Fn<void()> &&continueCallback) const override;
 
 	bool hasTopBarShadow() const override {
 		return true;
@@ -212,6 +210,7 @@ private:
 	void updateInnerVisibleArea();
 	void updateControlsGeometry();
 	void updateAdaptiveLayout();
+	void refreshBottomShadow();
 	[[nodiscard]] auto createIdentityMementoTyped()
 		-> std::shared_ptr<ScheduledMemento>;
 	void saveState(not_null<ScheduledMemento*> memento);
@@ -252,9 +251,7 @@ private:
 		not_null<HistoryItem*> item,
 		Api::SendOptions options,
 		mtpRequestId *const saveEditMsgRequestId,
-		bool spoilered,
-		Api::VideoCoverEdit videoCover,
-		std::shared_ptr<Api::AlbumOrder> albumOrder);
+		Api::MediaEdit mediaEdit);
 	void highlightSingleNewMessage(const Data::MessagesSlice &slice);
 	void chooseAttach();
 	[[nodiscard]] SendMenu::Details sendMenuDetails() const override;
@@ -306,6 +303,7 @@ private:
 	QPointer<ListWidget> _inner;
 	object_ptr<TopBarWidget> _topBar;
 	object_ptr<Ui::PlainShadow> _topBarShadow;
+	base::unique_qptr<Ui::PlainShadow> _bottomShadow;
 	std::unique_ptr<ComposeControls> _composeControls;
 	QPointer<SendFilesBox> _sendFilesBox;
 	bool _skipScrollEvent = false;

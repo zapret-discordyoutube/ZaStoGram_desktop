@@ -82,6 +82,7 @@ struct PreparedList;
 struct SendStarButtonState;
 class ReactionFlyAnimation;
 class ChatStyle;
+class BoxContent;
 } // namespace Ui
 
 namespace Ui::Emoji {
@@ -102,6 +103,7 @@ enum class RecordAvailability : uchar;
 } // namespace Webrtc
 
 namespace Window {
+class AbstractSectionWidget;
 struct SectionShow;
 class SessionController;
 } // namespace Window
@@ -111,6 +113,8 @@ enum class SendProgressType;
 } // namespace Api
 
 namespace HistoryView::Controls {
+struct AgentChatState;
+class AgentModelPill;
 class RichDraftPreview;
 class VoiceRecordBar;
 class TTLButton;
@@ -143,6 +147,7 @@ struct ComposeControlsDescriptor {
 	ComposeControlsMode mode = ComposeControlsMode::Normal;
 	Fn<SendMenu::Details()> sendMenuDetails = nullptr;
 	Window::SessionController *regularWindow = nullptr;
+	Window::AbstractSectionWidget *section = nullptr;
 	rpl::producer<ChatHelpers::FileChosen> stickerOrEmojiChosen;
 	rpl::producer<QString> customPlaceholder;
 	QWidget *panelsParent = nullptr;
@@ -160,6 +165,7 @@ struct ComposeControlsDescriptor {
 	rpl::producer<bool> botKeyboardShownToggleShown;
 	rpl::producer<bool> botKeyboardHideToggleShown;
 	rpl::producer<bool> botCommandStartShownExtraGuard;
+	rpl::producer<Controls::AgentChatState> agentChat;
 };
 
 class ComposeControls final {
@@ -286,8 +292,6 @@ public:
 	[[nodiscard]] FullReplyTo replyingToMessageExternal() const;
 	[[nodiscard]] rpl::producer<FullReplyTo> replyingToMessageExternalValue() const;
 
-	[[nodiscard]] bool preventsClose(Fn<void()> &&continueCallback) const;
-
 	void showForGrab();
 	void showStarted();
 	void showFinished();
@@ -409,6 +413,7 @@ private:
 	void updateSubmitSettings();
 	void updateSendButtonType();
 	void updateSendLockBadge();
+	[[nodiscard]] bool showMessagesTTL(bool hideExtra) const;
 	void updateMessagesTTLShown();
 	bool updateSendAsButton(std::shared_ptr<Data::GroupCall> videoStream);
 	void updateAttachBotsMenu();
@@ -418,24 +423,20 @@ private:
 	void updateControlsVisibility();
 	void updateControlsGeometry(QSize size);
 	void updateAiButtonVisibility();
-	void updateAiButtonGeometry();
 	void initSendAsFileButton();
 	void fireSendTextAsFile(const QString &fileText, bool fromPaste = false);
 	[[nodiscard]] bool checkLargeTextPaste(
 		not_null<const QMimeData*> data,
 		Ui::InputField::MimeAction action);
 	void updateSendAsFileVisibility();
-	void updateSendAsFileGeometry();
 	void initExpandButton();
 	void updateExpandButtonVisibility();
-	void updateExpandButtonGeometry();
 	[[nodiscard]] bool canShowRichEditor() const;
 	void showRichEditor();
 	void showRichEditorWithPaste(std::shared_ptr<QMimeData> data);
 	void offerRichPaste(not_null<const QMimeData*> data);
 	void initDiscardRichDraftButton();
 	void updateDiscardRichDraftVisibility();
-	void updateDiscardRichDraftGeometry();
 	void setupSendMenu(
 		not_null<Ui::RpWidget*> button,
 		Fn<void(Api::SendOptions)> send);
@@ -647,6 +648,8 @@ private:
 	bool _suggestPostActive = false;
 	base::unique_qptr<Ui::IconButton> _botKeyboardShow;
 	base::unique_qptr<Ui::IconButton> _botKeyboardHide;
+	base::unique_qptr<Controls::AgentModelPill> _agentPill;
+	QPointer<Ui::BoxContent> _agentConnectBox;
 	rpl::variable<bool> _botCommandStartExtraGuard = true;
 
 	std::unique_ptr<InlineBots::Layout::Widget> _inlineResults;

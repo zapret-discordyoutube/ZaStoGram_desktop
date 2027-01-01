@@ -7,122 +7,130 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/application.h"
 
-#include "data/data_abstract_structure.h"
-#include "data/data_channel.h"
-#include "data/data_forum.h"
-#include "data/data_message_reactions.h"
-#include "data/data_session.h"
-#include "data/data_download_manager.h"
-#include "base/battery_saving.h"
-#include "base/event_filter.h"
-#include "base/invoke_queued.h"
-#include "base/concurrent_timer.h"
-#include "base/options.h"
-#include "base/qt_signal_producer.h"
-#include "base/timer.h"
-#include "base/unixtime.h"
-#include "core/core_screenshot_protection.h"
-#include "core/core_settings.h"
 #include "core/zsg_diag.h"
 #include "core/proxy_wss_fallback.h"
-#include "core/core_syntax_highlighting.h"
-#include "core/update_checker.h"
 #include "core/zsg_mirrors.h"
 #include "zsg_naive/zsg_warp.h"
 #include "zsg_pathtest/pathtest_runner.h"
-#include "core/shortcuts.h"
-#include "core/sandbox.h"
-#include "core/local_url_handlers.h"
-#include "core/launcher.h"
-#include "core/ui_integration.h"
-#include "core/version.h"
 #include "mtproto/session/pause_state.h"
-#include "chat_helpers/emoji_keywords.h"
-#include "chat_helpers/stickers_emoji_image_loader.h"
-#include "base/platform/base_platform_global_shortcuts.h"
-#include "base/platform/base_platform_url_scheme.h"
-#include "base/platform/base_platform_last_input.h"
-#include "base/platform/base_platform_info.h"
-#include "base/platform/base_platform_process.h"
-#include "platform/platform_specific.h"
-#include "platform/platform_integration.h"
-#include "history/history.h"
-#include "apiwrap.h"
 #include "api/api_feed_events.h"
 #include "api/api_news_interests.h"
 #include "api/api_read_metrics.h"
 #include "api/api_stories.h"
 #include "api/api_updates.h"
+#include "apiwrap.h"
+#include "base/platform/base_platform_global_shortcuts.h"
+#include "base/platform/base_platform_info.h"
+#include "base/platform/base_platform_last_input.h"
+#include "base/platform/base_platform_process.h"
+#include "base/platform/base_platform_url_scheme.h"
+#include "base/battery_saving.h"
+#include "base/concurrent_timer.h"
+#include "base/event_filter.h"
+#include "base/invoke_queued.h"
+#include "base/options.h"
+#include "base/qt_signal_producer.h"
+#include "base/qthelp_regex.h"
+#include "base/qthelp_url.h"
+#include "base/timer.h"
+#include "base/unixtime.h"
+#include "boxes/abstract_box.h"
+#include "boxes/keys_legend.h"
+#include "boxes/premium_limits_box.h"
 #include "calls/calls_instance.h"
+#include "chat_helpers/emoji_keywords.h"
+#include "chat_helpers/stickers_emoji_image_loader.h"
+#include "core/cached_webview_availability.h"
+#include "core/click_handler_types.h" // ClickHandlerContext.
+#include "core/core_screenshot_protection.h"
+#include "core/core_settings.h"
+#include "core/core_syntax_highlighting.h"
+#include "core/crash_reports.h"
+#include "core/launcher.h"
+#include "core/local_url_handlers.h"
+#include "core/sandbox.h"
+#include "core/shortcuts.h"
+#include "core/ui_integration.h"
+#include "core/update_checker.h"
+#include "core/version.h"
 #include "countries/countries_manager.h"
-#include "iv/iv_delegate_impl.h"
-#include "iv/iv_instance.h"
+#include "data/data_abstract_structure.h"
+#include "data/data_channel.h"
+#include "data/data_download_manager.h"
+#include "data/data_forum.h"
+#include "data/data_message_reactions.h"
+#include "data/data_session.h"
+#include "export/export_manager.h"
+#include "history/history.h"
+#include "inline_bots/bot_attach_web_view.h"
 #include "iv/editor/iv_editor_session.h"
 #include "iv/editor/iv_editor_window.h"
-#include "lang/lang_translator.h"
+#include "iv/iv_data.h"
+#include "iv/iv_delegate_impl.h"
+#include "iv/iv_instance.h"
 #include "lang/lang_cloud_manager.h"
 #include "lang/lang_hardcoded.h"
 #include "lang/lang_instance.h"
-#include "inline_bots/bot_attach_web_view.h"
-#include "mainwidget.h"
-#include "tray.h"
-#include "core/click_handler_types.h" // ClickHandlerContext.
-#include "core/crash_reports.h"
+#include "lang/lang_translator.h"
 #include "main/main_account.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
-#include "media/view/media_view_overlay_widget.h"
-#include "media/view/media_view_open_common.h"
-#include "mtproto/mtproto_dc_options.h"
-#include "mtproto/mtproto_config.h"
+#include "mainwidget.h"
 #include "mtproto/web_proxy/web_proxy_selftest.h"
-#include "mtproto/web_proxy/web_proxy_transport.h"
-#include "speech/speech_catalog.h"
 #include "media/audio/media_audio_track.h"
-#include "media/player/media_player_instance.h"
-#include "media/player/media_player_float.h"
 #include "media/clip/media_clip_reader.h" // For Media::Clip::Finish().
+#include "media/player/media_player_float.h"
+#include "media/player/media_player_instance.h"
+#include "media/view/media_view_open_common.h"
+#include "media/view/media_view_overlay_widget.h"
 #include "media/media_video_encode.h"
 #include "media/system_media_controls_manager.h"
-#include "window/notifications_manager.h"
-#include "window/themes/window_theme.h"
-#include "ui/widgets/tooltip.h"
+#include "mtproto/web_proxy/web_proxy_transport.h"
+#include "mtproto/mtproto_config.h"
+#include "mtproto/mtproto_dc_options.h"
+#include "payments/payments_checkout_process.h"
+#include "platform/platform_integration.h"
+#include "platform/platform_specific.h"
+#include "speech/speech_catalog.h"
+#include "storage/file_upload_secret.h"
+#include "storage/localstorage.h"
+#include "storage/storage_account_voice_drafts.h"
+#include "storage/storage_databases.h"
+#include "storage/storage_domain.h"
+#include "storage/storage_folder_archive.h"
+#include "test/test_agent.h"
+#ifdef TDESKTOP_EXTERNAL_TEST_HOOKS
+#include "test/test_hooks.h"
+#endif
+#include "tgw/tgw_runtime.h"
+#include "tray.h"
+#include "ui/accessible/ui_accessible_factory.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/controls/undo_shortcut.h"
+#include "ui/effects/spoiler_mess.h"
 #include "ui/gl/gl_detection.h"
 #include "ui/text/text.h"
 #include "ui/text/text_options.h"
-#include "ui/effects/spoiler_mess.h"
+#include "ui/widgets/tooltip.h"
 #include "ui/cached_round_corners.h"
 #include "ui/power_saving.h"
 #include "ui/screen_reader_mode.h"
-#include "storage/storage_domain.h"
-#include "storage/storage_databases.h"
-#include "storage/storage_folder_archive.h"
-#include "storage/localstorage.h"
-#include "payments/payments_checkout_process.h"
-#include "tgw/tgw_runtime.h"
-#include "export/export_manager.h"
+#include "ui/webview_helpers.h"
 #include "wallet/wallet_panel.h"
 #include "webrtc/webrtc_environment.h"
 #include "webview/webview_interface.h"
+#include "window/themes/window_theme.h"
+#include "window/notifications_manager.h"
 #include "window/window_columns.h"
+#include "window/window_controller.h"
 #include "window/window_saved_windows.h"
 #include "window/window_separate_id.h"
 #include "window/window_session_controller.h"
-#include "window/window_controller.h"
-#include "boxes/abstract_box.h"
-#include "boxes/keys_legend.h"
-#include "base/qthelp_regex.h"
-#include "boxes/premium_limits_box.h"
-#include "ui/accessible/ui_accessible_factory.h"
-#include "ui/boxes/confirm_box.h"
-#include "core/cached_webview_availability.h"
-#include "test/test_agent.h"
 
-#include <QtCore/QStandardPaths>
 #include <QtCore/QMimeDatabase>
+#include <QtCore/QStandardPaths>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QScreen>
-
 #include <ksandbox.h>
 
 namespace Core {
@@ -175,10 +183,14 @@ struct Application::Private {
 	UiIntegration uiIntegration;
 	Settings settings;
 	Stickers::EmojiImages emojiImages;
+#ifdef TDESKTOP_EXTERNAL_TEST_HOOKS
+	std::unique_ptr<TestHooks> testHooks;
+#endif
 };
 
-Application::Application()
+Application::Application(Cli::Activation &activation)
 : QObject()
+, _activation(activation)
 , _private(std::make_unique<Private>())
 , _platformIntegration(Platform::Integration::Create())
 , _batterySaving(std::make_unique<base::BatterySaving>())
@@ -190,7 +202,7 @@ Application::Application()
 , _fallbackProductionConfig(
 	std::make_unique<MTP::Config>(MTP::Environment::Production))
 , _downloadManager(std::make_unique<Data::DownloadManager>())
-, _domain(std::make_unique<Main::Domain>(cDataFile()))
+, _domain(std::make_unique<Main::Domain>(Launcher::Instance().dataFile()))
 , _exportManager(std::make_unique<Export::Manager>())
 , _calls(std::make_unique<Calls::Instance>())
 , _iv(std::make_unique<Iv::Instance>(
@@ -261,6 +273,12 @@ Application::Application()
 			.cancelText = tr::lng_cancel(tr::now),
 		}), Ui::LayerOption::KeepOther);
 	}, _lifetime);
+#ifdef TDESKTOP_EXTERNAL_TEST_HOOKS
+	if (const auto path = qEnvironmentVariable("TDESKTOP_TEST_HOOKS")
+		; !path.isEmpty()) {
+		_private->testHooks = std::make_unique<TestHooks>(path);
+	}
+#endif
 }
 
 void Application::closeAdditionalWindows() {
@@ -276,6 +294,9 @@ void Application::closeAdditionalWindows() {
 }
 
 Application::~Application() {
+#ifdef TDESKTOP_EXTERNAL_TEST_HOOKS
+	_private->testHooks.reset();
+#endif
 	if (_savedWindows) {
 		_savedWindows->writeNow();
 	}
@@ -287,7 +308,7 @@ Application::~Application() {
 	setLastActiveWindow(nullptr);
 	_windowInSettings = _lastActivePrimaryWindow = nullptr;
 	_closingAsyncWindows.clear();
-	_windows.clear();
+	base::take(_windows);
 	_mediaView = nullptr;
 	_notifications->clearAllFast();
 
@@ -338,7 +359,8 @@ void Application::run() {
 		return;
 	}
 
-	ValidateScale();
+	const auto &options = Launcher::Instance().launchRequest().options;
+	ValidateScale(Test::Active() ? std::nullopt : options.scale);
 
 	if (const auto proxy = MTP::WebProxy::SelfTestProxy()) {
 		auto &proxies = settings().proxy();
@@ -363,7 +385,7 @@ void Application::run() {
 	// system does not make us delete a working autostart link and quit.
 	Platform::AutostartValidate();
 
-	if (cLaunchMode() == LaunchModeAutoStart && Platform::AutostartSkip()) {
+	if (options.autoStart && Platform::AutostartSkip()) {
 		Platform::AutostartToggle(false);
 		Quit();
 		return;
@@ -387,6 +409,7 @@ void Application::run() {
 	Media::Player::start(_audio.get());
 	Media::Encode::ClearStaleTempFiles();
 	Storage::ClearStaleArchiveFiles();
+	crl::async([] { Storage::SecretFileUpload::CleanStale(); });
 	Webview::ClearStaleTemporaryStorage();
 
 	if (MediaControlsManager::Supported()) {
@@ -484,9 +507,7 @@ void Application::run() {
 	DEBUG_LOG(("Application Info: showing."));
 	_lastActivePrimaryWindow->finishFirstShow();
 
-	if (!_lastActivePrimaryWindow->locked() && cStartToSettings()) {
-		_lastActivePrimaryWindow->showSettings();
-	}
+	checkStartSettings();
 
 	_lastActivePrimaryWindow->updateIsActiveFocus();
 
@@ -761,7 +782,8 @@ bool Application::eventFilter(QObject *object, QEvent *e) {
 		updateNonIdle();
 		_inAppKeyPressed.fire({});
 		const auto event = static_cast<QKeyEvent*>(e);
-		if (skipGuardedEnter(event)) {
+		if (skipGuardedEnter(event)
+			|| Ui::HandleUndoKey(object, event)) {
 			return true;
 		}
 		if (base::Platform::GlobalShortcuts::IsToggleFullScreenKey(event)
@@ -828,7 +850,7 @@ bool Application::eventFilter(QObject *object, QEvent *e) {
 							return url.toString();
 						}),
 						StartUrlRequiresActivate);
-					cRefStartUrls() << base::take(_urlsToOpen);
+					_activation.urls << base::take(_urlsToOpen);
 					const auto activated = checkStartUrlsActivating();
 					if (!activateRequired) {
 						return;
@@ -1287,6 +1309,25 @@ bool Application::preventsQuit(QuitReason reason) {
 		&& Platform::PreventsQuit(reason)) {
 		return true;
 	}
+	for (const auto &window : ranges::views::values(_windows)) {
+		const auto content = window->widget()->sessionContent();
+		if (content
+			&& content->preventsCloseSection(
+				[] { Quit(); },
+				Window::SectionCloseReason::Window)) {
+			return true;
+		}
+	}
+	for (const auto &[index, account] : _domain->accounts()) {
+		const auto session = account->maybeSession();
+		if (session && !session->local().voiceDrafts().flush()) {
+			if (_lastActiveWindow) {
+				_lastActiveWindow->showToast(
+					tr::lng_iv_editor_save_draft_failed(tr::now));
+			}
+			return true;
+		}
+	}
 	return false;
 }
 
@@ -1316,17 +1357,33 @@ bool Application::canApplyLangPackWithoutRestart() const {
 	return true;
 }
 
+void Application::checkStartSettings() {
+	if (_activation.settings
+		&& !_setupEmailLock.current()
+		&& _lastActivePrimaryWindow
+		&& !_lastActivePrimaryWindow->locked()) {
+		_activation.settings = false;
+		_lastActivePrimaryWindow->showSettings();
+	}
+}
+
 void Application::checkStartUrls() {
 	if (_setupEmailLock.current()) {
 		return;
 	}
 	if (!Core::App().passcodeLocked()) {
-		const auto urls = base::take(cRefStartUrls());
+		const auto urls = base::take(_activation.urls);
 		auto left = ranges::views::all(
 			urls
 		) | ranges::views::filter([&](const QUrl &url) {
 			if (url.scheme() == u"tonsite"_q) {
 				iv().showTonSite(url.toString(), {});
+				return false;
+			}
+			const auto session = _lastActivePrimaryWindow
+				? _lastActivePrimaryWindow->maybeSession()
+				: nullptr;
+			if (session && session->updates().simRestricted()) {
 				return false;
 			} else if (url.scheme() == u"ton"_q) {
 				const auto window = _lastActivePrimaryWindow;
@@ -1351,15 +1408,15 @@ void Application::checkStartUrls() {
 		if (left.size() < urls.size()) {
 			guardEnter();
 		}
-		left.append(base::take(cRefStartUrls()));
-		cRefStartUrls() = std::move(left);
+		left.append(base::take(_activation.urls));
+		_activation.urls = std::move(left);
 	}
-	if (!cRefStartUrls().isEmpty()
+	if (!_activation.urls.isEmpty()
 		&& _lastActivePrimaryWindow
 		&& !_lastActivePrimaryWindow->locked()) {
 		auto paths = QStringList();
-		cRefStartUrls() = ranges::views::all(
-			cRefStartUrls()
+		_activation.urls = ranges::views::all(
+			_activation.urls
 		) | ranges::views::filter([&](const QUrl &url) {
 			if (url.isLocalFile()) {
 				paths.append(url.toLocalFile());
@@ -1487,16 +1544,49 @@ void Application::lockByPasscode() {
 }
 
 void Application::maybeLockByPasscode() {
-	preventOrInvoke([=] {
-		lockByPasscode();
-	});
+	// First, because a question elsewhere may make another window primary.
+	const auto primary = _lastActivePrimaryWindow;
+	if (!primary || !askToStopRecording(primary)) {
+		preventOrInvoke([=] {
+			lockIfNotRecording();
+		});
+	}
+}
+
+void Application::lockIfNotRecording() {
+	for (const auto &window : ranges::views::values(_windows)) {
+		if (askToStopRecording(window.get())) {
+			return;
+		}
+	}
+	lockByPasscode();
+}
+
+bool Application::askToStopRecording(
+		not_null<Window::Controller*> window) {
+	const auto content = window->widget()->sessionContent();
+	if (!content
+		|| !content->preventsCloseSection(
+			[=] { lockIfNotRecording(); },
+			Window::SectionCloseReason::KeepSection)) {
+		return false;
+	}
+	if (_mediaView && _mediaView->takeFocusFrom(window->widget())) {
+		_mediaView->close();
+	}
+	window->activate();
+	return true;
 }
 
 void Application::unlockPasscode() {
+	if (_domain->resetting()) {
+		return;
+	}
 	clearPasscodeLock();
 	enumerateWindows([&](not_null<Window::Controller*> w) {
 		w->clearPasscodeLock();
 	});
+	checkStartSettings();
 }
 
 void Application::clearPasscodeLock() {
@@ -1532,7 +1622,9 @@ bool Application::skipGuardedEnter(not_null<QKeyEvent*> e) {
 		return false;
 	}
 	const auto focus = QApplication::focusWidget();
-	if (focus && focus->inherits("QQuickWidget")) {
+	if (focus
+		&& Ui::IsWebview(focus)
+		&& !focus->inherits("QWindowContainer")) {
 		return false; // the Linux web view takes its keys through Qt
 	}
 	const auto now = crl::now();
@@ -1587,6 +1679,7 @@ void Application::unlockSetupEmail() {
 	enumerateWindows([&](not_null<Window::Controller*> w) {
 		w->clearSetupEmailLock();
 	});
+	checkStartSettings();
 	checkStartUrls();
 }
 
@@ -1905,6 +1998,7 @@ void Application::closeWindow(not_null<Window::Controller*> window) {
 	if (_savedWindows) {
 		_savedWindows->windowClosed(window);
 	}
+	window->hideSettingsAndLayer(anim::type::instant);
 	const auto stackIt = ranges::find(_windowStack, window);
 	const auto nextFromStack = _windowStack.empty()
 		? nullptr

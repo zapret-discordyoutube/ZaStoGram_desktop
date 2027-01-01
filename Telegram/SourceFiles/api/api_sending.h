@@ -18,6 +18,7 @@ class HistoryItem;
 class PhotoData;
 class DocumentData;
 struct FilePrepareResult;
+struct SendingAlbum;
 
 namespace Main {
 class Session;
@@ -33,11 +34,19 @@ struct MusicSelectionItem {
 };
 
 [[nodiscard]] bool IsEphemeralCommandMedia(const MessageToSend &message);
+void SendSecretText(
+	const MessageToSend &message,
+	Fn<void(bool)> finished);
+
+void SendSecretTextWithId(
+	const MessageToSend &message,
+	Fn<void(MsgId)> finished);
 
 void SendExistingDocument(
 	MessageToSend &&message,
 	not_null<DocumentData*> document,
-	std::optional<MsgId> localMessageId = std::nullopt);
+	std::optional<MsgId> localMessageId = std::nullopt,
+	Fn<void(MsgId)> created = nullptr);
 
 void ForwardSavedMusic(
 	SendAction action,
@@ -78,5 +87,10 @@ void FillMessagePostFlags(
 void SendConfirmedFile(
 	not_null<Main::Session*> session,
 	const std::shared_ptr<FilePrepareResult> &file);
+
+void FailAlbumUpload(
+	not_null<Main::Session*> session,
+	not_null<SendingAlbum*> album,
+	const QString &error);
 
 } // namespace Api

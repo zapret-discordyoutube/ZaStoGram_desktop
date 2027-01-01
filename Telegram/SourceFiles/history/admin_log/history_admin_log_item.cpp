@@ -20,11 +20,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_message_reaction_id.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "history/admin_log/history_admin_log_diff.h"
 #include "history/admin_log/history_admin_log_inner.h"
 #include "history/view/history_view_element.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
+#include "history/history_item_transcription.h"
 #include "history/history_location_manager.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
@@ -187,6 +189,9 @@ MTPMessage PrepareLogMessage(const MTPMessage &message, TimeId newDate) {
 			reply.value_or(MTPMessageReplyHeader()),
 			MTP_int(newDate),
 			data.vmessage(),
+			(data.vtranscription_timestamps()
+				? *data.vtranscription_timestamps()
+				: MTPVector<MTPTranscriptionTimestamp>()),
 			data.vmedia() ? *data.vmedia() : MTPMessageMedia(),
 			data.vreply_markup() ? *data.vreply_markup() : MTPReplyMarkup(),
 			(data.ventities()
@@ -239,6 +244,17 @@ bool MediaCanHaveCaption(const MTPMessage &message) {
 	const auto mediaType = media ? media->type() : mtpc_messageMediaEmpty;
 	return (mediaType == mtpc_messageMediaDocument)
 		|| (mediaType == mtpc_messageMediaPhoto);
+}
+
+bool IsTranscription(const MTPMessage &message) {
+	if (message.type() != mtpc_message) {
+		return false;
+	}
+	const auto &data = message.c_message();
+	return IsSavedTranscription(
+		data.is_transcribed(),
+		qs(data.vmessage()),
+		data.vmedia());
 }
 
 uint64 MediaId(const MTPMessage &message) {
@@ -552,13 +568,14 @@ TextWithEntities GenerateInviteLinkChangeText(
 	const auto wasRequestApproval = requestApproval(prevLink);
 	const auto nowRequestApproval = requestApproval(newLink);
 	if (wasLabel != nowLabel) {
-		result.text.append('\n').append(
+		result.append('\n').append(
 			tr::lng_admin_log_invite_link_label(
 				tr::now,
 				lt_previous,
-				wasLabel,
+				RemovedText({ wasLabel }),
 				lt_limit,
-				nowLabel));
+				AddedText({ nowLabel }),
+				tr::marked));
 	}
 	if (wasExpireDate != nowExpireDate) {
 		result.text.append('\n').append(
@@ -973,7 +990,9 @@ void GenerateItems(
 				lt_from,
 				fromLinkText,
 				lt_title,
-				{ .text = qs(action.vnew_value()) },
+				TextChanges(
+					qs(action.vprev_value()),
+					qs(action.vnew_value())),
 				tr::marked);
 		addSimpleServiceMessage(std::move(text));
 	};
@@ -1006,7 +1025,7 @@ void GenerateItems(
 
 		const auto body = makeSimpleTextMessage(
 			PrepareText(newValue, QString()));
-		if (!oldValue.isEmpty()) {
+		if (oldValue != newValue) {
 			const auto oldDescription = PrepareText(oldValue, QString());
 			body->addLogEntryOriginal(
 				id,
@@ -1034,10 +1053,12 @@ void GenerateItems(
 			: PrepareText(
 				history->session().createInternalLinkFull(newValue),
 				QString()));
-		if (!oldValue.isEmpty()) {
-			const auto oldLink = PrepareText(
-				history->session().createInternalLinkFull(oldValue),
-				QString());
+		if (oldValue != newValue) {
+			const auto oldLink = oldValue.isEmpty()
+				? tr::marked()
+				: PrepareText(
+					history->session().createInternalLinkFull(oldValue),
+					QString());
 			body->addLogEntryOriginal(
 				id,
 				tr::lng_admin_log_previous_link(tr::now),
@@ -1130,17 +1151,23 @@ void GenerateItems(
 		const auto newValue = ExtractEditedText(
 			session,
 			action.vnew_message());
-		auto oldValue = ExtractEditedText(
+		const auto oldValue = ExtractEditedText(
 			session,
 			action.vprev_message());
 
 		const auto canHaveCaption = MediaCanHaveCaption(
 			action.vnew_message());
-		const auto changedCaption = (newValue != oldValue);
+		const auto newIsCaption = canHaveCaption
+			&& !IsTranscription(action.vnew_message());
+		const auto oldIsCaption = canHaveCaption
+			&& !IsTranscription(action.vprev_message());
+		const auto newCaption = newIsCaption ? newValue : tr::marked();
+		const auto oldCaption = oldIsCaption ? oldValue : tr::marked();
+		const auto changedCaption = (newCaption != oldCaption);
 		const auto changedMedia = MediaId(action.vnew_message())
 			!= MediaId(action.vprev_message());
-		const auto removedCaption = !oldValue.text.isEmpty()
-			&& newValue.text.isEmpty();
+		const auto removedCaption = !oldCaption.text.isEmpty()
+			&& newCaption.text.isEmpty();
 		const auto text = (!canHaveCaption
 			? tr::lng_admin_log_edited_message
 			: (changedMedia && removedCaption)
@@ -1164,11 +1191,6 @@ void GenerateItems(
 			history->nextNonHistoryEntryId(),
 			PrepareLogMessage(action.vnew_message(), date),
 			MessageFlag::AdminLogEntry);
-		if (oldValue.text.isEmpty()) {
-			oldValue = PrepareText(
-				QString(),
-				tr::lng_admin_log_empty_text(tr::now));
-		}
 
 		auto prevPhoto = (PhotoData*)nullptr;
 		auto prevDocument = (DocumentData*)nullptr;
@@ -1196,14 +1218,16 @@ void GenerateItems(
 			}
 		}
 
-		body->addLogEntryOriginal(
-			id,
-			(canHaveCaption
-				? tr::lng_admin_log_previous_caption
-				: tr::lng_admin_log_previous_message)(tr::now),
-			oldValue,
-			prevPhoto,
-			prevDocument);
+		if (oldValue != newValue || prevPhoto || prevDocument) {
+			body->addLogEntryOriginal(
+				id,
+				(oldIsCaption
+					? tr::lng_admin_log_previous_caption
+					: tr::lng_admin_log_previous_message)(tr::now),
+				oldValue,
+				prevPhoto,
+				prevDocument);
+		}
 		addPart(
 			body,
 			sentDate,
@@ -1450,13 +1474,25 @@ void GenerateItems(
 	};
 
 	const auto createChangeLocation = [&](const LogLocation &action) {
+		const auto &was = action.vprev_value();
+		const auto previous = (was.type() == mtpc_channelLocation)
+			? qs(was.c_channelLocation().vaddress())
+			: QString();
 		action.vnew_value().match([&](const MTPDchannelLocation &data) {
 			const auto address = qs(data.vaddress());
 			const auto point = Data::LocationPoint::FromMTP(
 				data.vgeo_point());
-			const auto link = point
+			auto link = point
 				? tr::link(address, LocationClickHandler::Url(*point))
 				: tr::marked(address);
+			if (previous != address) {
+				auto change = tr::marked();
+				if (!previous.isEmpty()) {
+					change.append(RemovedText({ previous })).append(' ');
+				}
+				change.append(AddedText(std::move(link)));
+				link = std::move(change);
+			}
 			const auto text = tr::lng_admin_log_changed_location_chat(
 				tr::now,
 				lt_from,
@@ -1466,11 +1502,14 @@ void GenerateItems(
 				tr::marked);
 			addSimpleServiceMessage(text);
 		}, [&](const MTPDchannelLocationEmpty &) {
-			const auto text = tr::lng_admin_log_removed_location_chat(
+			auto text = tr::lng_admin_log_removed_location_chat(
 				tr::now,
 				lt_from,
 				fromLinkText,
 				tr::marked);
+			if (!previous.isEmpty()) {
+				text.append(' ').append(RemovedText({ previous }));
+			}
 			addSimpleServiceMessage(text);
 		});
 	};
@@ -1849,8 +1888,8 @@ void GenerateItems(
 		if (newValue.size() == oldValue.size()) {
 			if (newValue.size() == 1) {
 				const auto tl = MTP_channelAdminLogEventActionChangeUsername(
-					newValue.front(),
-					oldValue.front());
+					oldValue.front(),
+					newValue.front());
 				tl.match([&](const LogUsername &data) {
 					createChangeUsername(data);
 				}, [](const auto &) {
@@ -1900,7 +1939,7 @@ void GenerateItems(
 					lt_from,
 					fromLinkText,
 					lt_link,
-					{ changed },
+					(activated ? AddedText : RemovedText)({ changed }),
 					tr::marked));
 			return;
 		}
@@ -1951,9 +1990,9 @@ void GenerateItems(
 				lt_from,
 				fromLinkText,
 				lt_topic,
-				prevLink,
+				RemovedText(prevLink),
 				lt_new_topic,
-				nowLink,
+				AddedText(nowLink),
 				tr::marked));
 		}
 		const auto wasClosed = IsTopicClosed(data.vprev_topic());

@@ -81,7 +81,7 @@ public:
 
 	void showLogoutOptions();
 	void showLogoutConfirmation();
-	void showPasscodeClearFailed(Fn<bool()> retry);
+	void showPasscodeClearFailed(Fn<void(Fn<void()>)> retry);
 
 	void showSettings();
 
@@ -214,5 +214,8 @@ private:
 };
 
 [[nodiscard]] QString LogoutConfirmationText(Main::Account *account);
+
+[[nodiscard]] not_null<Controller*> EnsurePrimaryWindowFor(
+	not_null<Main::Account*> account);
 
 } // namespace Window

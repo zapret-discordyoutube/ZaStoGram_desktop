@@ -8,9 +8,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/media/history_view_location.h"
 
 #include "base/unixtime.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "data/data_cloud_file.h"
 #include "data/data_file_origin.h"
 #include "data/data_session.h"
+#include "history/view/media/history_view_location_placeholder.h"
 #include "history/view/history_view_cursor_state.h"
 #include "history/view/history_view_element.h"
 #include "history/view/history_view_message.h"
@@ -26,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/dynamic_image.h"
 #include "ui/dynamic_thumbnails.h"
 #include "ui/painter.h"
+#include "ui/rect.h"
 
 #include "styles/style_chat.h"
 
@@ -95,19 +99,36 @@ struct Location::Live {
 
 Location::Location(
 	not_null<Element*> parent,
-	not_null<Data::CloudImage*> data,
+	std::shared_ptr<Data::CloudImage> data,
 	Data::LocationPoint point,
 	Element *replacing,
 	TimeId livePeriod,
 	QSize sizeOverride)
 : Media(parent)
-, _data(data)
+, _data(std::move(data))
 , _live(CreateLiveTracker(parent, livePeriod))
 , _title(st::msgMinWidth)
 , _description(st::msgMinWidth)
 , _link(std::make_shared<LocationClickHandler>(point))
 , _sizeOverride(sizeOverride)
 , _liveLocation(livePeriod > 0) {
+	if (peerIsSecretChat(parent->data()->fullId().peer)) {
+		if (!Core::App().settings().secretMapPreviews()) {
+			_placeholder = std::make_unique<LocationPlaceholder>(parent);
+		}
+		Core::App().settings().secretMapPreviewsValue(
+		) | rpl::skip(1) | rpl::on_next([=](bool enabled) {
+			if (enabled) {
+				_placeholder = nullptr;
+			} else {
+				_placeholder = std::make_unique<LocationPlaceholder>(_parent);
+				unloadHeavyPart();
+				_parent->checkHeavyPart();
+			}
+			history()->owner().requestViewResize(_parent);
+			_parent->repaint();
+		}, _previewLifetime);
+	}
 	if (_live) {
 		_title.setText(
 			st::webPageTitleStyle,
@@ -132,15 +153,11 @@ Location::Location(
 
 Location::Location(
 	not_null<Element*> parent,
-	not_null<Data::CloudImage*> data,
+	std::shared_ptr<Data::CloudImage> data,
 	Data::LocationPoint point,
 	const QString &title,
 	const QString &description)
-: Media(parent)
-, _data(data)
-, _title(st::msgMinWidth)
-, _description(st::msgMinWidth)
-, _link(std::make_shared<LocationClickHandler>(point)) {
+: Location(parent, std::move(data), point) {
 	if (!title.isEmpty()) {
 		_title.setText(
 			st::webPageTitleStyle,
@@ -256,6 +273,12 @@ QImage Location::locationTakeImage() {
 }
 
 void Location::unloadHeavyPart() {
+	if (peerIsSecretChat(_parent->data()->fullId().peer)) {
+		if (_placeholder || _media.use_count() == 1) {
+			_data->cancel();
+		}
+		_imageCache = QImage();
+	}
 	_media = nullptr;
 	if (_userpic) {
 		_userpic->subscribeToUpdates(nullptr);
@@ -309,26 +332,27 @@ QSize Location::countOptimalSize() {
 			st::maxMediaSize);
 	auto maxWidth = std::max(tw, minWidth);
 	auto minHeight = std::max(th, st::minPhotoSize);
+	if (_placeholder) {
+		accumulate_max(minHeight, _placeholder->minHeight(hasTextForCopy()));
+	}
 
 	if (_parent->hasBubble()) {
+		const auto &padding = _parent->bubblePadding();
+		const auto textw = maxWidth - rect::m::sum::h(padding);
 		if (!_title.isEmpty()) {
 			minHeight += std::min(
-				_title.countHeight(maxWidth
-					- st::msgPadding.left()
-					- st::msgPadding.right()),
+				_title.countHeight(textw),
 				2 * st::webPageTitleFont->height);
 		}
 		if (!_description.isEmpty()) {
 			minHeight += std::min(
-				_description.countHeight(maxWidth
-					- st::msgPadding.left()
-					- st::msgPadding.right()),
+				_description.countHeight(textw),
 				3 * st::webPageDescriptionFont->height);
 		}
 		if (!_title.isEmpty() || !_description.isEmpty()) {
 			minHeight += st::mediaInBubbleSkip;
 			if (isBubbleBottom()) {
-				minHeight += st::msgPadding.bottom();
+				minHeight += padding.bottom();
 			}
 		}
 	}
@@ -359,29 +383,30 @@ QSize Location::countCurrentSize(int newWidth) {
 			std::min(newWidth, st::maxMediaSize));
 	accumulate_max(newWidth, minWidth);
 	accumulate_max(newHeight, st::minPhotoSize);
+	if (_placeholder) {
+		accumulate_max(newHeight, _placeholder->minHeight(hasTextForCopy()));
+	}
 	_thumbnailHeight = newHeight;
 	if (_live) {
 		_live->thumbnailHeight = newHeight;
 	}
 	if (_parent->hasBubble()) {
+		const auto &padding = _parent->bubblePadding();
+		const auto textw = newWidth - rect::m::sum::h(padding);
 		if (!_title.isEmpty()) {
 			newHeight += std::min(
-				_title.countHeight(newWidth
-					- st::msgPadding.left()
-					- st::msgPadding.right()),
+				_title.countHeight(textw),
 				st::webPageTitleFont->height * 2);
 		}
 		if (!_description.isEmpty()) {
 			newHeight += std::min(
-				_description.countHeight(newWidth
-					- st::msgPadding.left()
-					- st::msgPadding.right()),
+				_description.countHeight(textw),
 				st::webPageDescriptionFont->height * 3);
 		}
 		if (!_title.isEmpty() || !_description.isEmpty()) {
 			newHeight += st::mediaInBubbleSkip;
 			if (isBubbleBottom()) {
-				newHeight += st::msgPadding.bottom();
+				newHeight += padding.bottom();
 			}
 		}
 	}
@@ -399,7 +424,7 @@ TextSelection Location::fromDescriptionSelection(
 }
 
 void Location::draw(QPainter &p, const PaintContext &context) const {
-	if (width() < st::msgPadding.left() + st::msgPadding.right() + 1) {
+	if (tooNarrowToPaint()) {
 		return;
 	}
 	auto paintx = 0, painty = 0, paintw = width(), painth = height();
@@ -417,7 +442,8 @@ void Location::draw(QPainter &p, const PaintContext &context) const {
 		}
 		painty += st::mediaInBubbleSkip;
 
-		auto textw = width() - st::msgPadding.left() - st::msgPadding.right();
+		const auto &padding = _parent->bubblePadding();
+		auto textw = width() - rect::m::sum::h(padding);
 
 		p.setPen(stm->historyTextFg);
 		if (!_title.isEmpty()) {
@@ -425,7 +451,7 @@ void Location::draw(QPainter &p, const PaintContext &context) const {
 				p,
 				{
 					.position = style::rtlpoint(
-						paintx + st::msgPadding.left(),
+						paintx + padding.left(),
 						painty,
 						width() - textw),
 					.availableWidth = textw,
@@ -446,7 +472,7 @@ void Location::draw(QPainter &p, const PaintContext &context) const {
 				p,
 				{
 					.position = style::rtlpoint(
-						paintx + st::msgPadding.left(),
+						paintx + padding.left(),
 						painty,
 						width() - textw),
 					.availableWidth = textw,
@@ -466,8 +492,10 @@ void Location::draw(QPainter &p, const PaintContext &context) const {
 		fillImageShadow(p, rthumb, rounding, context);
 	}
 
-	ensureMediaCreated();
-	validateImageCache(rthumb.size(), rounding);
+	if (!_placeholder) {
+		ensureMediaCreated();
+		validateImageCache(rthumb.size(), rounding);
+	}
 	const auto mediaEditor = (_parent->context() == Context::MediaEditor);
 	const auto paintPrevious = !mediaEditor
 		&& _live
@@ -482,7 +510,9 @@ void Location::draw(QPainter &p, const PaintContext &context) const {
 			}
 		}
 	}
-	if (!_imageCache.isNull() && opacity > 0.) {
+	if (_placeholder) {
+		_placeholder->paint(p, rthumb, rounding, *st, hasText);
+	} else if (!_imageCache.isNull() && opacity > 0.) {
 		p.drawImage(rthumb.topLeft(), _imageCache);
 		if (opacity < 1.) {
 			p.setOpacity(1.);
@@ -497,6 +527,7 @@ void Location::draw(QPainter &p, const PaintContext &context) const {
 				.patternViewport = context.viewport,
 				.outerWidth = width(),
 				.selected = context.selected(),
+				.shadowed = !_parent->bubbleless(),
 				.outbg = context.outbg,
 				.rounding = rounding,
 			});
@@ -564,7 +595,7 @@ void Location::draw(QPainter &p, const PaintContext &context) const {
 				userpicSize,
 				userpicSize),
 			userpicImage);
-	} else {
+	} else if (!_placeholder) {
 		const auto paintMarker = [&](const style::icon &icon) {
 			icon.paint(
 				p,
@@ -589,7 +620,7 @@ void Location::draw(QPainter &p, const PaintContext &context) const {
 		}
 	}
 	paintText();
-	if (!_live && !hasText && _parent->media() == this) {
+	if (!_live && !hasText && isBubbleBottom() && _parent->media() == this) {
 		auto fullRight = paintx + paintw;
 		auto fullBottom = height();
 		_parent->drawInfo(
@@ -615,8 +646,11 @@ void Location::paintLiveRemaining(
 		QRect bottom) const {
 	const auto size = st::liveLocationRemainingSize;
 	const auto skip = (bottom.height() - size) / 2;
+	const auto right = _parent->bubbleless()
+		? _parent->bubblePadding().right()
+		: skip;
 	const auto rect = QRect(
-		bottom.x() + bottom.width() - size - skip,
+		bottom.x() + bottom.width() - size - right,
 		bottom.y() + skip,
 		size,
 		size);
@@ -722,11 +756,20 @@ void Location::validateImageCache(
 	cacheRounding = rounding;
 }
 
+void Location::clickHandlerPressedChanged(
+		const ClickHandlerPtr &handler,
+		bool pressed) {
+	if (_placeholder && handler == _link) {
+		_placeholder->pressedChanged(_lastPoint, pressed);
+	}
+}
+
 TextState Location::textState(QPoint point, StateRequest request) const {
+	_lastPoint = point;
 	auto result = TextState(_parent);
 	auto symbolAdd = 0;
 
-	if (width() < st::msgPadding.left() + st::msgPadding.right() + 1) {
+	if (tooNarrowToPaint()) {
 		return result;
 	}
 	auto paintx = 0, painty = 0, paintw = width();
@@ -739,7 +782,8 @@ TextState Location::textState(QPoint point, StateRequest request) const {
 		}
 		painty += st::mediaInBubbleSkip;
 
-		auto textw = width() - st::msgPadding.left() - st::msgPadding.right();
+		const auto &padding = _parent->bubblePadding();
+		auto textw = width() - rect::m::sum::h(padding);
 
 		if (!_title.isEmpty()) {
 			auto titleh = std::min(
@@ -747,7 +791,7 @@ TextState Location::textState(QPoint point, StateRequest request) const {
 				2 * st::webPageTitleFont->height);
 			if (point.y() >= painty && point.y() < painty + titleh) {
 				result = TextState(_parent, _title.getStateLeft(
-					point - QPoint(paintx + st::msgPadding.left(), painty),
+					point - QPoint(paintx + padding.left(), painty),
 					textw,
 					width(),
 					request.forText()));
@@ -763,7 +807,7 @@ TextState Location::textState(QPoint point, StateRequest request) const {
 				3 * st::webPageDescriptionFont->height);
 			if (point.y() >= painty && point.y() < painty + descriptionh) {
 				result = TextState(_parent, _description.getStateLeft(
-					point - QPoint(paintx + st::msgPadding.left(), painty),
+					point - QPoint(paintx + padding.left(), painty),
 					textw,
 					width(),
 					request.forText()));
@@ -777,14 +821,16 @@ TextState Location::textState(QPoint point, StateRequest request) const {
 		return false;
 	};
 	const auto thumbh = _thumbnailHeight;
-	if (QRect(paintx, painty, paintw, thumbh).contains(point) && _data) {
+	if (_placeholder
+		? _placeholder->buttonContains(point)
+		: QRect(paintx, painty, paintw, thumbh).contains(point)) {
 		result.link = _link;
 	}
 	painty += thumbh;
 	if (checkText()) {
 		return result;
 	}
-	if (!_live && !hasText && _parent->media() == this) {
+	if (!_live && !hasText && isBubbleBottom() && _parent->media() == this) {
 		auto fullRight = paintx + paintw;
 		auto fullBottom = height();
 		const auto bottomInfoResult = _parent->bottomInfoTextState(
@@ -834,6 +880,10 @@ TextForMimeData Location::selectedText(TextSelection selection) const {
 		return titleResult;
 	}
 	return titleResult.append('\n').append(std::move(descriptionResult));
+}
+
+bool Location::hideMessageText() const {
+	return !peerIsSecretChat(_parent->data()->fullId().peer);
 }
 
 bool Location::needsBubble() const {

@@ -28,6 +28,8 @@ constexpr auto kInitialVideoQuality = 480; // Start with SD.
 constexpr auto kMinIvZoom = 25;
 constexpr auto kMaxIvZoom = 400;
 constexpr auto kLanguageCodesFormat = qint32(1);
+constexpr auto kPlainModePref = "plain_mode"_cs;
+constexpr auto kSecretMapPreviews = "secret-map-previews";
 
 [[nodiscard]] QString SerializeLanguage(QLocale::Language language) {
 	return (language > QLocale::C)
@@ -408,6 +410,7 @@ QByteArray Settings::serialize() const {
 		+ sizeof(qint32) // _pullToNextChannel
 		+ sizeof(qint32) // _instantMarkdown
 		+ sizeof(qint32) // _chatFiltersTabsMode
+		+ sizeof(qint32) // _secretChatsLinkPreviews
 		+ sizeof(qint32) // kLanguageCodesFormat
 		+ sizeof(qint32) // skipTranslationLanguageCodes.size()
 		+ ranges::accumulate(
@@ -598,6 +601,7 @@ QByteArray Settings::serialize() const {
 		stream << qint32(_pullToNextChannel.current() ? 1 : 0);
 		stream << qint32(_instantMarkdown.current() ? 1 : 0);
 		stream << qint32(_chatFiltersTabsMode.current());
+		stream << qint32(_secretChatsLinkPreviews ? 1 : 0);
 
 		stream << kLanguageCodesFormat;
 		stream << qint32(skipTranslationLanguageCodes.size());
@@ -716,6 +720,8 @@ void Settings::addFromSerialized(
 	qint32 pullToNextChannel = _pullToNextChannel.current() ? 1 : 0;
 	qint32 instantMarkdown = _instantMarkdown.current() ? 1 : 0;
 	qint32 chatFiltersTabsMode = qint32(_chatFiltersTabsMode.current());
+	auto secretChatsLinkPreviews
+		= qint32(_secretChatsLinkPreviews ? 1 : 0);
 	qint32 legacySkipTranslationForLanguage = _translateButtonEnabled ? 1 : 0;
 	qint32 skipTranslationLanguagesCount = 0;
 	std::vector<LanguageId> skipTranslationLanguages;
@@ -1160,6 +1166,9 @@ void Settings::addFromSerialized(
 		stream >> chatFiltersTabsMode;
 	}
 	if (!stream.atEnd()) {
+		stream >> secretChatsLinkPreviews;
+	}
+	if (!stream.atEnd()) {
 		auto tail = stream.device()->readAll();
 		auto tailStream = QDataStream(&tail, QIODevice::ReadOnly);
 		tailStream.setVersion(QDataStream::Qt_5_1);
@@ -1406,9 +1415,12 @@ void Settings::addFromSerialized(
 	}
 	_suggestAnimatedEmoji = (suggestAnimatedEmoji == 1);
 	_cornerReply = (cornerReply == 1);
+	_plainMode = readPref<bool>(kPlainModePref);
 	_cornerReaction = (cornerReaction == 1);
 	_pullToNextChannel = (pullToNextChannel == 1);
 	_instantMarkdown = (instantMarkdown == 1);
+	_secretChatsLinkPreviews = (secretChatsLinkPreviews == 1);
+	_secretMapPreviews = readPref<bool>(kSecretMapPreviews);
 	{
 		using Mode = Ui::ChatsFiltersTabsMode;
 		const auto uncheckedChatFiltersTabsMode = static_cast<Mode>(
@@ -1508,6 +1520,11 @@ void Settings::addFromSerialized(
 	_quickDialogAction = Dialogs::Ui::QuickDialogAction(quickDialogAction);
 	_notificationsVolume = notificationsVolume;
 	_sendSilentByDefault = (sendSilentByDefault == 1);
+}
+
+void Settings::setSecretMapPreviews(bool enabled) {
+	writePref<bool>(kSecretMapPreviews, enabled);
+	_secretMapPreviews = enabled;
 }
 
 void Settings::clearPref(std::string_view key) {
@@ -1698,6 +1715,14 @@ void Settings::setProxyStealthOptions(const MTP::ProxyStealthOptions &value) {
 	write("mtproxy/wssPort", value.wssCustomPort);
 	writePrefGeneric("mtproxy/wssPath", value.wssCustomPath.toUtf8());
 	writePrefGeneric("mtproxy/wssDomain", value.wssCustomDomain.toUtf8());
+}
+
+void Settings::setPlainMode(bool value) {
+	if (_plainMode.current() == value) {
+		return;
+	}
+	_plainMode = value;
+	writePref<bool>(kPlainModePref, value);
 }
 
 QString Settings::getSoundPath(const QString &key) const {
@@ -1959,6 +1984,7 @@ void Settings::setLegacyEmojiVariants(QMap<QString, int> data) {
 
 void Settings::resetOnLastLogout() {
 	_adaptiveForWide = true;
+	_plainMode = false;
 	_moderateModeEnabled = false;
 
 	_songVolume = kDefaultVolume;
@@ -2038,9 +2064,13 @@ void Settings::resetOnLastLogout() {
 	_storiesClickTooltipHidden = false;
 	_ttlVoiceClickTooltipHidden = false;
 	const auto srDisabled = readPref<bool>(kScreenReaderModeDisabledKey);
+	const auto translateChosen = readPref<bool>(kTranslateButtonChosenKey);
 	_prefs.clear();
 	if (srDisabled) {
 		writePref<bool>(kScreenReaderModeDisabledKey, true);
+	}
+	if (translateChosen) {
+		writePref<bool>(kTranslateButtonChosenKey, true);
 	}
 	_ivZoom = 0;
 	_recordVideoMessages = false;
@@ -2048,6 +2078,8 @@ void Settings::resetOnLastLogout() {
 	_chatFiltersHorizontal = false;
 	_chatFiltersTabsMode = Ui::ChatsFiltersTabsMode::Default;
 	_pullToNextChannel = true;
+	_secretChatsLinkPreviews = true;
+	_secretMapPreviews = false;
 	_quickDialogAction = Dialogs::Ui::QuickDialogAction::Disabled;
 	_notificationsVolume = 100;
 

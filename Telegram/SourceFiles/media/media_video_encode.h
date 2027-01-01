@@ -131,6 +131,7 @@ struct SourceInfo {
 	QSize display;
 	int rotation = 0;
 	crl::time duration = 0;
+	crl::time videoDuration = 0;
 	float64 fps = 0.;
 	int64 fileSize = 0;
 	int64 videoBitrate = 0;
@@ -159,7 +160,13 @@ struct TranscodeResult {
 	}
 };
 
-[[nodiscard]] Result Run(Job &&job, Fn<bool(float64)> progress = nullptr);
+[[nodiscard]] Result Run(
+	Job &&job,
+	Fn<bool(float64)> progress = nullptr,
+	Fn<QString()> reserveOutput = nullptr);
+
+// Only the part [from, till) as an m4a file.
+[[nodiscard]] QByteArray CutMusic(const MusicTrack &track);
 
 // Retries with harder quality ceilings until the result fits maxBytes.
 [[nodiscard]] Result RunWebmSticker(
@@ -170,11 +177,16 @@ struct TranscodeResult {
 // Writes a temporary mp4 the caller owns and must remove.
 [[nodiscard]] TranscodeResult TranscodeVideo(
 	const VideoSource &source,
-	Fn<bool(float64)> progress = nullptr);
+	Fn<bool(float64)> progress = nullptr,
+	Fn<QString()> reserveOutput = nullptr);
+
+inline constexpr auto kRoundVideoTimescale = 90'000;
 
 void SetupRoundVideoEncoder(not_null<AVCodecContext*> encoder);
 
-[[nodiscard]] SourceInfo ProbeSource(const QString &path);
+[[nodiscard]] SourceInfo ProbeSource(
+	const QString &path,
+	const QByteArray &bytes = {});
 
 [[nodiscard]] bool IsFaststartMp4(const QString &path);
 

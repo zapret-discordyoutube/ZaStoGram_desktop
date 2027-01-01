@@ -115,6 +115,10 @@ namespace Speech {
 class Catalog;
 } // namespace Speech
 
+namespace Core::Cli {
+struct Activation;
+} // namespace Core::Cli
+
 namespace Core {
 
 struct LocalUrlHandler;
@@ -147,7 +151,8 @@ public:
 		bool manual = true;
 	};
 
-	Application();
+	explicit Application(Cli::Activation &activation);
+
 	Application(const Application &other) = delete;
 	Application &operator=(const Application &other) = delete;
 	~Application();
@@ -305,6 +310,7 @@ public:
 	}
 
 	// Internal links.
+	void checkStartSettings();
 	void checkStartUrls();
 	[[nodiscard]] QPointer<QWidget> checkStartUrlsActivating();
 	void registerWindowActivation(not_null<QWidget*> window);
@@ -420,6 +426,9 @@ private:
 	[[nodiscard]] bool readyToQuit();
 
 	void showOpenGLCrashNotification();
+	void lockIfNotRecording();
+	[[nodiscard]] bool askToStopRecording(
+		not_null<Window::Controller*> window);
 	void clearPasscodeLock();
 	void closeAdditionalWindows();
 
@@ -440,6 +449,8 @@ private:
 	InstanceSetter _setter = { this };
 
 	rpl::event_stream<ProxyChange> _proxyChanges;
+
+	Cli::Activation &_activation;
 
 	// Some fields are just moved from the declaration.
 	struct Private;

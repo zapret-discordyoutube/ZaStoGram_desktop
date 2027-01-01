@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session_settings.h"
 #include "menu/menu_mark_as_read.h"
 #include "mtproto/mtproto_dc_options.h"
+#include "secret_chats/secret_chats_instance.h"
 #include "settings/business/settings_chatbots.h"
 #include "settings/sections/settings_main.h"
 #include "settings/settings_builder.h"
@@ -67,14 +68,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
 
+#include <QtCore/QBuffer>
+#include <QtGui/QGuiApplication>
+
 #include "styles/style_chat.h" // popupMenuExpandedSeparator
 #include "styles/style_dialogs.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 #include "styles/style_window.h"
 
-#include <QtCore/QBuffer>
-#include <QtGui/QGuiApplication>
 
 namespace Settings {
 namespace {
@@ -311,9 +313,12 @@ void SetupPhoto(
 	upload->chosenImages(
 	) | rpl::on_next([=](Ui::UserpicButton::ChosenImage &&chosen) {
 		auto &image = chosen.image;
-		UpdatePhotoLocally(self, image);
-		photo->showCustom(base::duplicate(image));
 		const auto isMarkup = (chosen.markup.documentId != 0);
+		if (isMarkup) {
+			photo->showSource(Ui::UserpicButton::Source::PeerPhoto);
+		} else {
+			photo->showCustom(base::duplicate(image));
+		}
 		self->session().api().peerPhoto().upload(
 			self,
 			{

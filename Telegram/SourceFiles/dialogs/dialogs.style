@@ -396,6 +396,12 @@ dialogsChannelIcon: ThreeStateIcon {
 	over: icon {{ "dialogs/dialogs_channel", dialogsChatIconFgOver, point(3px, 4px) }};
 	active: icon {{ "dialogs/dialogs_channel", dialogsChatIconFgActive, point(3px, 4px) }};
 }
+dialogsSecretChatIconInset: 5px;
+dialogsSecretChatIcon: ThreeStateIcon {
+	icon: icon {{ "emoji/premium_lock", secretChatFg }};
+	over: icon {{ "emoji/premium_lock", secretChatFg }};
+	active: icon {{ "emoji/premium_lock", dialogsChatIconFgActive }};
+}
 dialogsArchiveUserpic: icon {{ "archive_userpic", historyPeerUserpicFg }};
 dialogsRepliesUserpic: icon {{ "replies_userpic", historyPeerUserpicFg }};
 dialogsInaccessibleUserpic: icon {{ "dialogs/inaccessible_userpic", historyPeerUserpicFg }};
@@ -547,6 +553,13 @@ newsInterestsSaveBadgePadding: 4px;
 newsInterestsSaveBadgeFont: font(12px semibold);
 newsInterestsSaveBadgeSkip: 7px;
 newsInterestsSaveBottom: 19px;
+newsNewPostsButton: RoundButton(defaultActiveButton) {
+	fullRadius: true;
+	icon: icon {{ "dialogs/news_new_posts-10x10", activeButtonFg }};
+	iconOver: icon {{ "dialogs/news_new_posts-10x10", activeButtonFgOver }};
+	iconPosition: point(-5px, 12px);
+}
+newsNewPostsSkip: 8px;
 newsTranslateOfferAccept: RoundButton(defaultActiveButton) {
 	width: -24px;
 	height: newsInterestsPillHeight;
@@ -644,6 +657,10 @@ dialogsMiniTodoListIcon: IconEmoji {
 }
 dialogsMiniAudioIcon: IconEmoji {
 	icon: icon {{ "menu/rich/audio-18x18", dialogsTextFg }};
+	padding: margins(0px, 1px, 3px, 0px);
+}
+dialogsMiniVoiceIcon: IconEmoji {
+	icon: icon {{ "dialogs/dialogs_chatlist_voice-18x18", dialogsTextFg }};
 	padding: margins(0px, 1px, 3px, 0px);
 }
 dialogsMiniLocationIcon: IconEmoji {

@@ -32,7 +32,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/clip/media_clip_reader.h"
 #include "media/media_video_encode.h"
 #include "media/media_video_frames.h"
+#include "secret_chats/secret_chats_encryption.h"
+#include "secret_chats/secret_chats_media.h"
 #include "storage/file_download.h"
+#include "storage/file_upload_prepare.h"
 #include "storage/storage_folder_archive.h"
 #include "storage/storage_media_prepare.h"
 #include "ui/boxes/confirm_box.h"
@@ -164,9 +167,13 @@ struct PreparedFileThumbnail {
 }
 
 [[nodiscard]] QByteArray ComputePhotoJpegBytes(
-		QImage &full,
+		const QImage &full,
 		const QByteArray &bytes,
-		const QByteArray &format) {
+		const QByteArray &format,
+		bool secret) {
+	if (secret) {
+		return SecretChats::EncodePhotoJpeg(full, 87, true);
+	}
 	if (!bytes.isEmpty()
 		&& (bytes.size()
 			<= full.width() * full.height() * kRecompressAfterBpp / 8)
@@ -542,8 +549,9 @@ FileLoadTask::FileLoadTask(VoiceArgs &&args)
 , _duration(args.duration)
 , _waveform(std::move(args.waveform))
 , _type(args.video ? SendMediaType::Round : SendMediaType::Audio)
-, _videoSource(std::move(args.videoSource))
-, _caption(std::move(args.caption)) {
+, _videoSource(std::move(args.videoSource.trim))
+, _shapes(std::move(args.videoSource.shapes))
+, _transcription(std::move(args.transcription)) {
 }
 
 FileLoadTask::~FileLoadTask() = default;
@@ -729,6 +737,7 @@ void FileLoadTask::process(ProcessArgs &&args) {
 		.album = _album,
 	});
 	_result->temporaryPath = _temporaryPath;
+	_result->transcription = _transcription;
 	if (const auto cover = _videoCover.get()) {
 		cover->process();
 		if (const auto &result = cover->peekResult()) {
@@ -1004,6 +1013,19 @@ void FileLoadTask::process(ProcessArgs &&args) {
 					}
 				}
 			}
+			const auto shapes = _videoSource
+				? Data::CutVideoMessageShapes(
+					_shapes,
+					_videoSource->from,
+					_videoSource->till)
+				: _shapes;
+			const auto metadata = Data::SerializeVideoMessageShapes(
+				Data::VideoMessageShapeEvents(
+					shapes,
+					Media::Encode::kRoundVideoTimescale / 1000));
+			if (metadata) {
+				flags |= MTPDdocumentAttributeVideo::Flag::f_display_metadata;
+			}
 			const auto realSeconds = video->duration / 1000.;
 			attributes.push_back(MTP_documentAttributeVideo(
 				MTP_flags(flags),
@@ -1012,7 +1034,8 @@ void FileLoadTask::process(ProcessArgs &&args) {
 				MTP_int(coverHeight),
 				MTPint(), // preload_prefix_size
 				MTPdouble(), // video_start_ts
-				MTPstring())); // video_codec
+				MTPstring(), // video_codec
+				metadata.value_or(MTPVideoMessageDisplayMetadata())));
 
 			if (args.generateGoodThumbnail) {
 				goodThumbnail = video->thumbnail;
@@ -1068,13 +1091,8 @@ void FileLoadTask::process(ProcessArgs &&args) {
 			// WHY: a soundless source sent as a video gets a silent track
 			// added, so the server still has to be told it has no sound.
 			const auto silent = gif || !video->hasAudio;
-			// A GIF is sent as an animated mp4, so re-encode anything else.
-			const auto convertForGif = gif
-				&& (filemime != u"video/mp4"_q);
-			const auto convert = (!Core::IsMimeSentAsVideo(filemime)
-					|| convertForGif)
-				&& !video->isWebmSticker
-				&& (filesize < Media::Encode::MaxTranscodeSourceSize());
+			const auto convert = !video->isWebmSticker
+				&& Editor::VideoNeedsConversion(filemime, filesize, gif);
 			if (args.allowVideoTranscode
 				&& !_forceFile
 				&& !video->thumbnail.isNull()
@@ -1083,7 +1101,8 @@ void FileLoadTask::process(ProcessArgs &&args) {
 						video->modifications,
 						video->thumbnail.size(),
 						video->duration,
-						video->hasAudio))) {
+						video->hasAudio,
+						filesize))) {
 				auto source = Editor::ComposeVideoSource(
 					_filepath,
 					video->modifications,
@@ -1162,7 +1181,8 @@ void FileLoadTask::process(ProcessArgs &&args) {
 					MTP_int(coverHeight),
 					MTPint(),
 					MTP_double(startTs / 1000.),
-					MTPstring()));
+					MTPstring(),
+					MTPVideoMessageDisplayMetadata()));
 			}
 
 			if (args.generateGoodThumbnail) {
@@ -1223,7 +1243,11 @@ void FileLoadTask::process(ProcessArgs &&args) {
 				if (downscaled) {
 					fullimagebytes = fullimageformat = QByteArray();
 				}
-				filedata = ComputePhotoJpegBytes(full, fullimagebytes, fullimageformat);
+				filedata = ComputePhotoJpegBytes(
+					full,
+					fullimagebytes,
+					fullimageformat,
+					peerIsSecretChat(_to.peer));
 
 				photoThumbs.emplace('m', PreparedPhotoThumb{ .image = medium });
 				photoSizes.push_back(MTP_photoSize(MTP_string("m"), MTP_int(medium.width()), MTP_int(medium.height()), MTP_int(0)));
@@ -1250,6 +1274,16 @@ void FileLoadTask::process(ProcessArgs &&args) {
 			}
 			thumbnail = PrepareFileThumbnail(std::move(fullimage));
 		}
+	}
+	if (peerIsSecretChat(_to.peer)
+		&& Storage::NeedsUploadPreparation(*_result)) {
+		Storage::PrepareSecretUploadContent(*_result);
+		filesize = _result->filesize;
+		if (filesize <= 0 || filesize > kFileSizePremiumLimit) {
+			return;
+		}
+		_filepath = std::move(_result->filepath);
+		_content = std::move(_result->content);
 	}
 	thumbnail = FinalizeFileThumbnail(
 		std::move(thumbnail),
@@ -1305,7 +1339,9 @@ void FileLoadTask::process(ProcessArgs &&args) {
 
 	_result->type = _type;
 	_result->filepath = _filepath;
-	_result->content = _content;
+	if (_type != SendMediaType::Photo) {
+		_result->content = _content;
+	}
 
 	_result->filename = filename;
 	_result->filemime = filemime;
@@ -1323,6 +1359,11 @@ void FileLoadTask::process(ProcessArgs &&args) {
 	_result->document = document;
 	_result->photoThumbs = photoThumbs;
 	_result->forceFile = _forceFile;
+
+	if (_type == SendMediaType::Photo) {
+		SecretChats::WipeAndClear(fullimagebytes);
+		SecretChats::WipeAndClear(_content);
+	}
 }
 
 void FileLoadTask::finish() {

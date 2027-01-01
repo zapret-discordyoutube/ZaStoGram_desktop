@@ -215,7 +215,26 @@ void SaveFilterChange(
 		const QString &chat) {
 	session->data().chatsFilters().set(filter);
 	const auto name = filter.title();
-	session->api().request(UpdateRequest(filter)).done([=] {
+	const auto failed = [=](const QString &error) {
+		LOG(("API Error: failed to %1 a dialog to a folder. %2")
+			.arg(add ? u"add"_q : u"remove"_q)
+			.arg(error));
+		// Revert filter on fail.
+		auto &filters = session->data().chatsFilters();
+		const auto &list = filters.list();
+		const auto i = ranges::find(list, filter.id(), &Data::ChatFilter::id);
+		if (i != end(list)
+			&& *i == filter
+			&& i->pinned() == filter.pinned()) {
+			filters.set(was);
+		}
+	};
+	session->api().request(
+		UpdateRequest(filter)
+	).done([=](const MTPBool &result) {
+		if (!mtpIsTrue(result)) {
+			return failed(u"UPDATE_REJECTED"_q);
+		}
 		const auto account = not_null(&session->account());
 		if (const auto controller = Core::App().windowFor(account)) {
 			const auto isStatic = name.isStatic;
@@ -235,20 +254,7 @@ void SaveFilterChange(
 				}),
 			});
 		}
-	}).fail([=](const MTP::Error &error) {
-		LOG(("API Error: failed to %1 a dialog to a folder. %2")
-			.arg(add ? u"add"_q : u"remove"_q)
-			.arg(error.type()));
-		// Revert filter on fail.
-		auto &filters = session->data().chatsFilters();
-		const auto &list = filters.list();
-		const auto i = ranges::find(list, filter.id(), &Data::ChatFilter::id);
-		if (i != end(list)
-			&& *i == filter
-			&& i->pinned() == filter.pinned()) {
-			filters.set(was);
-		}
-	}).send();
+	}).fail([=](const MTP::Error &error) { failed(error.type()); }).send();
 }
 
 void ChangeFilterById(
@@ -445,10 +451,26 @@ bool ChangeSelectedChats(
 	return true;
 }
 
+[[nodiscard]] not_null<History*> FilterTarget(not_null<History*> history) {
+	if (const auto user = history->peer->secretChatUser()) {
+		return history->owner().history(user);
+	}
+	return history;
+}
+
+[[nodiscard]] auto FilterTargets(
+		const base::flat_set<not_null<History*>> &histories) {
+	auto result = base::flat_set<not_null<History*>>();
+	for (const auto &history : histories) {
+		result.insert(FilterTarget(history));
+	}
+	return result;
+}
+
 } // namespace
 
 ChooseFilterValidator::ChooseFilterValidator(not_null<History*> history)
-: _history(history) {
+: _history(FilterTarget(history)) {
 }
 
 bool ChooseFilterValidator::communityAddBlocked() const {
@@ -502,11 +524,13 @@ ChooseFilterValidator::LimitData ChooseFilterValidator::limitReached(
 
 	const auto list = _history->owner().chatsFilters().list();
 	const auto i = ranges::find(list, filterId, &Data::ChatFilter::id);
+	if (i == end(list)) {
+		return {};
+	}
 	const auto limit = _history->owner().pinnedChatsLimit(filterId);
 	const auto &chatsList = always ? i->always() : i->never();
 	return {
-		.reached = (i != end(list))
-			&& !ranges::contains(chatsList, _history)
+		.reached = !ranges::contains(chatsList, _history)
 			&& (chatsList.size() >= limit),
 		.count = int(chatsList.size()),
 	};
@@ -564,7 +588,7 @@ void FillChooseFilterMenu(
 					r.count,
 					toAdd));
 				return;
-			} else if (toAdd ? validator.canAdd() : validator.canRemove(id)) {
+			} else if (toAdd ? validator.canAdd(id) : validator.canRemove(id)) {
 				*suppressClose = true;
 				if (toAdd) {
 					validator.add(id);
@@ -589,7 +613,11 @@ void FillChooseFilterMenu(
 			: validator.canAdd());
 	}
 
-	AddCreateFilterAction(controller, menu, { history }, nullptr);
+	AddCreateFilterAction(
+		controller,
+		menu,
+		{ FilterTarget(history) },
+		nullptr);
 
 	history->owner().chatsFilters().changed(
 	) | rpl::on_next([=] {
@@ -608,7 +636,7 @@ void FillSelectedChatsFilterMenu(
 	const auto session = &controller->session();
 	auto &filters = session->data().chatsFilters();
 	const auto selected = std::make_shared<decltype(histories)>(
-		std::move(histories));
+		FilterTargets(histories));
 	for (const auto &filter : filters.list()) {
 		const auto id = filter.id();
 		if (!id) {
@@ -782,7 +810,7 @@ rpl::lifetime PrepareSelectedChatsDrag(
 	auto drag = std::make_shared<SelectedChatsDrag>();
 	drag->source = source;
 	drag->controller = base::make_weak(controller);
-	drag->histories = std::move(histories);
+	drag->histories = FilterTargets(histories);
 	drag->done = std::move(done);
 	drag->token = QByteArray::number(base::RandomValue<uint64>());
 	data->setData(u"application/x-telegram-dialogs"_q, drag->token);

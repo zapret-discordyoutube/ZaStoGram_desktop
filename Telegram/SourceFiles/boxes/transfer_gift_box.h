@@ -8,9 +8,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/object_ptr.h"
+#include "base/weak_ptr.h"
 
 struct HistoryMessageSuggestion;
 class QPainter;
+class QWidget;
 
 namespace Window {
 class SessionController;
@@ -22,6 +24,7 @@ class Show;
 
 namespace Data {
 struct UniqueGift;
+struct GiftUpgradeResult;
 class SavedStarGiftId;
 } // namespace Data
 
@@ -42,6 +45,7 @@ class Show;
 
 namespace Ui::Toast {
 struct Config;
+class Instance;
 } // namespace Ui::Toast
 
 void ShowTransferToBox(
@@ -84,7 +88,8 @@ void ShowBuyResaleGiftBox(
 	std::shared_ptr<Data::UniqueGift> gift,
 	bool forceTon,
 	not_null<PeerData*> to,
-	Fn<void(bool ok)> closeParentBox);
+	Fn<void(bool ok)> closeParentBox,
+	Fn<void()> onPaid = nullptr);
 
 [[nodiscard]] object_ptr<Ui::GenericBox> MakeResaleGiftPriceChangeBox(
 	CreditsAmount price,
@@ -124,8 +129,22 @@ void PaintGiftMoveUserpic(
 	int outerWidth,
 	int size,
 	const style::icon &icon);
-void ShowToastWithAction(
+void PaintGiftMoveUserpic(
+	QPainter &p,
+	int x,
+	int y,
+	int outerWidth,
+	int size,
+	const style::icon &icon,
+	const QColor &top,
+	const QColor &bottom);
+base::weak_ptr<Ui::Toast::Instance> ShowToastWithAction(
 	std::shared_ptr<Ui::Show> show,
+	Ui::Toast::Config &&config,
+	rpl::producer<QString> action,
+	Fn<void()> callback);
+base::weak_ptr<Ui::Toast::Instance> ShowToastWithAction(
+	not_null<QWidget*> parent,
 	Ui::Toast::Config &&config,
 	rpl::producer<QString> action,
 	Fn<void()> callback);
@@ -154,3 +173,6 @@ void RequestWithGiftPassword(
 	not_null<Window::SessionController*> window,
 	not_null<Ui::BoxContent*> confirmation,
 	GiftPasswordStep step);
+void MoveCraftedGiftToWallet(
+	not_null<Window::SessionController*> window,
+	const Data::GiftUpgradeResult &result);

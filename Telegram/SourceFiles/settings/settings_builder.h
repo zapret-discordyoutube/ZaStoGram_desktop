@@ -65,6 +65,7 @@ struct SearchEntry {
 	QString title;
 	QStringList keywords;
 	Type section;
+	Type directSection;
 	IconDescriptor icon;
 	SearchEntryCheckIcon checkIcon = SearchEntryCheckIcon::None;
 	QString deeplink;
@@ -79,6 +80,7 @@ struct SectionMeta {
 	Type parentId;
 	not_null<const tr::phrase<>*> title;
 	not_null<const style::icon*> icon;
+	bool indexTitle = true;
 };
 
 class SearchRegistry {
@@ -148,6 +150,7 @@ struct WidgetContext {
 	Fn<bool()> isPaused;
 	HighlightRegistry *highlights = nullptr;
 	rpl::producer<> showFinished = nullptr;
+	const rpl::variable<Type> *selection = nullptr;
 	[[nodiscard]] QStringView previewControlId() const {
 		return highlights
 			? QStringView(highlights->controlId)
@@ -199,6 +202,7 @@ public:
 		rpl::producer<bool> shown;
 
 		QStringList keywords;
+		Type directSection;
 		IconDescriptor searchIcon;
 		SearchEntryCheckIcon searchCheckIcon = SearchEntryCheckIcon::None;
 	};
@@ -207,6 +211,7 @@ public:
 	struct ButtonArgs {
 		QString id;
 		rpl::producer<QString> title;
+		Type targetSection;
 		const style::SettingsButton *st = nullptr;
 		IconDescriptor icon;
 		Ui::VerticalLayout *container = nullptr;
@@ -231,6 +236,7 @@ public:
 	struct PremiumButtonArgs {
 		QString id;
 		rpl::producer<QString> title;
+		Type targetSection;
 		rpl::producer<QString> label;
 		bool credits = false;
 		Fn<void()> onClick;

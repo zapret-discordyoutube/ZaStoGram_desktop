@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_chat.h"
 #include "data/data_peer_values.h"
 #include "data/data_session.h"
+#include "dialogs/ui/dialogs_layout.h"
 #include "history/history.h" // chatListNameSortKey.
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
@@ -67,6 +68,23 @@ PaintRoundImageCallback PaintUserpicCallback(
 	auto userpic = Ui::PeerUserpicView();
 	return [=](QPainter &p, int x, int y, int outerWidth, int size) mutable {
 		peer->paintUserpicLeft(p, userpic, x, y, outerWidth, size);
+		if (peer->isSecretChat()) {
+			const auto &icon = st::dialogsSecretChatIcon.icon;
+			const auto side = icon.width() + 2 * st::dialogsChatTypeSkip;
+			const auto left = x + size - side;
+			const auto top = y + size - side;
+			p.save();
+			p.setRenderHint(QPainter::Antialiasing);
+			p.setPen(Qt::NoPen);
+			p.setBrush(st::boxBg);
+			p.drawEllipse(style::rtlrect(left, top, side, side, outerWidth));
+			p.restore();
+			icon.paint(
+				p,
+				left + (side - icon.width()) / 2,
+				top + (side - icon.height()) / 2,
+				outerWidth);
+		}
 	};
 }
 
@@ -81,6 +99,7 @@ PaintRoundImageCallback ForceRoundUserpicCallback(not_null<PeerData*> peer) {
 			cache->setDevicePixelRatio(ratio);
 		}
 		auto q = QPainter(cache.get());
+		q.setCompositionMode(QPainter::CompositionMode_Source);
 		peer->paintUserpicLeft(q, userpic, 0, 0, outerWidth, size);
 		q.end();
 
@@ -965,6 +984,13 @@ int PeerListRow::paintNameIconGetLeadingWidth(
 		|| _isVerifyCodesChat) {
 		return 0;
 	}
+	if (peer()->isSecretChat()) {
+		return Dialogs::Ui::PaintChatTypeIcon(
+			p,
+			peer(),
+			QPoint(nameLeft, nameTop),
+			outerWidth);
+	}
 	const auto info = peer()->botVerifyDetails();
 	if (!info) {
 		return 0;
@@ -990,6 +1016,16 @@ void PeerListRow::paintStatusIcon(QPainter &p, crl::time now, bool paused) {
 	_badge.paintEmojiStatusFrame(p, now, paused);
 }
 
+const style::color &PeerListRow::statusFg(
+		const style::PeerListItem &st,
+		bool selected) const {
+	const auto active = (_statusType == StatusType::Online)
+		|| (_statusType == StatusType::CustomActive);
+	return active
+		? st.statusFgActive
+		: selected ? st.statusFgOver : st.statusFg;
+}
+
 void PeerListRow::paintStatusText(
 		QPainter &p,
 		const style::PeerListItem &st,
@@ -998,10 +1034,8 @@ void PeerListRow::paintStatusText(
 		int availableWidth,
 		int outerWidth,
 		bool selected) {
-	auto statusHasOnlineColor = (_statusType == PeerListRow::StatusType::Online)
-		|| (_statusType == PeerListRow::StatusType::CustomActive);
 	p.setFont(st::contactsStatusFont);
-	p.setPen(statusHasOnlineColor ? st.statusFgActive : (selected ? st.statusFgOver : st.statusFg));
+	p.setPen(statusFg(st, selected));
 	_status.drawLeftElided(p, x, y, availableWidth, outerWidth);
 }
 
@@ -1492,18 +1526,23 @@ void PeerListContent::removeRow(not_null<PeerListRow*> row) {
 	setContexted(restoreSelectedData(contextedData));
 }
 
-void PeerListContent::clearAllContent() {
+void PeerListContent::clearRows() {
 	setSelected(Selected());
 	setPressed(Selected());
 	setContexted(Selected());
-	_mouseSelection = false;
-	_lastMousePosition = std::nullopt;
 	_rowsById.clear();
 	_rowsByPeer.clear();
+	_hiddenRows.clear();
 	_filterResults.clear();
 	_searchIndex.clear();
 	_rows.clear();
 	_searchRows.clear();
+}
+
+void PeerListContent::clearAllContent() {
+	clearRows();
+	_mouseSelection = false;
+	_lastMousePosition = std::nullopt;
 	_searchQuery
 		= _normalizedSearchQuery
 		= _mentionHighlight
@@ -2260,7 +2299,12 @@ void PeerListContent::paintRowContent(
 		selected);
 	auto nameCheckedRatio = row->disabled() ? 0. : row->checkedRatio();
 	p.setPen(anim::pen(st.nameFg, st.nameFgChecked, nameCheckedRatio));
-	name.drawLeftElided(p, namex + leading, namey, namew, width());
+	name.drawLeftElided(
+		p,
+		namex + leading,
+		namey,
+		std::min(namew, name.maxWidth()),
+		width());
 
 	p.setFont(st::contactsStatusFont);
 	if (row->isSearchResult()
@@ -2338,7 +2382,7 @@ PeerListContent::SkipResult PeerListContent::selectSkip(int direction) {
 
 	// Always pass through the first enabled item when changing from / to none selected.
 	if ((_selected.index.value > firstEnabled && newSelectedIndex < firstEnabled)
-		|| (_selected.index.value < firstEnabled && newSelectedIndex > firstEnabled)) {
+		|| (_selected.index.value < firstEnabled && direction > 0)) {
 		newSelectedIndex = firstEnabled;
 	}
 
@@ -2642,10 +2686,12 @@ bool PeerListContent::submitted() {
 		_controller->rowClicked(row);
 		return true;
 	} else if (showingSearch()) {
-		if (const auto row = getRow(RowIndex(0))) {
-			_lastMousePosition = std::nullopt;
-			_controller->rowClicked(row);
-			return true;
+		for (const auto &row : _filterResults) {
+			if (!row->disabled()) {
+				_lastMousePosition = std::nullopt;
+				_controller->rowClicked(row);
+				return true;
+			}
 		}
 	} else {
 		_noSearchSubmits.fire({});
@@ -2681,12 +2727,14 @@ void PeerListContent::visibleTopBottomUpdated(
 }
 
 void PeerListContent::setSelected(Selected selected) {
-	updateRow(_selected.index);
 	if (_selected == selected) {
 		return;
 	}
-	const auto was = getRow(_selected.index);
-	_selected = selected;
+	const auto previous = std::exchange(_selected, selected);
+	const auto was = getRow(previous.index);
+	if (previous.index != selected.index) {
+		updateRow(previous.index);
+	}
 	updateRow(_selected.index);
 	setCursor(_selected.element ? style::cur_pointer : style::cur_default);
 
@@ -2703,11 +2751,14 @@ void PeerListContent::setSelected(Selected selected) {
 }
 
 void PeerListContent::setContexted(Selected contexted) {
-	updateRow(_contexted.index);
-	if (_contexted != contexted) {
-		_contexted = contexted;
-		updateRow(_contexted.index);
+	if (_contexted == contexted) {
+		return;
 	}
+	const auto previous = std::exchange(_contexted, contexted);
+	if (previous.index != contexted.index) {
+		updateRow(previous.index);
+	}
+	updateRow(_contexted.index);
 }
 
 void PeerListContent::restoreSelection() {

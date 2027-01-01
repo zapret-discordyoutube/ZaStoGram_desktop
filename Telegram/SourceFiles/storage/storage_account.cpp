@@ -8,6 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_account.h"
 
 #include "mtproto/mtproto_auth_key.h"
+#include "base/bytes.h"
+#include "base/openssl_help.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/file_location.h"
@@ -30,21 +32,33 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtp_instance.h"
 #include "mtproto/mtproto_config.h"
 #include "mtproto/mtproto_dc_options.h"
+#include "secret_chats/secret_chats_encryption.h"
+#include "secret_chats/secret_chats_search.h"
+#include "secret_chats/secret_chats_store.h"
 #include "settings/settings_recent_searches.h"
+#include "settings.h"
 #include "storage/cache/storage_cache_types.h"
 #include "storage/details/storage_file_utilities.h"
+#include "storage/details/storage_secret_chat_file.h"
+#include "storage/details/storage_secret_chat_keystore.h"
+#include "storage/details/storage_secret_chat_master.h"
+#include "storage/details/storage_secret_chat_records.h"
 #include "storage/details/storage_settings_scheme.h"
 #include "storage/localstorage.h"
 #include "storage/serialize_common.h"
 #include "storage/serialize_document.h"
 #include "storage/serialize_draft_replies.h"
 #include "storage/serialize_peer.h"
+#include "storage/storage_account_voice_drafts.h"
 #include "storage/storage_clear_legacy.h"
 #include "storage/storage_domain.h"
 #include "storage/storage_encryption.h"
+#include "storage/storage_secret_chat_context.h"
 #include "test/test_session_end.h"
 #include "webview/webview_interface.h"
 #include "window/themes/window_theme.h"
+
+#include <QtCore/QTemporaryDir>
 
 namespace Storage {
 namespace {
@@ -56,10 +70,7 @@ constexpr auto kDelayedWriteTimeout = crl::time(1000);
 constexpr auto kWriteSearchSuggestionsDelay = 5 * crl::time(1000);
 constexpr auto kMaxSavedPlaybackPositions = 256;
 
-constexpr auto kStickersVersionTag = quint32(-1);
 constexpr auto kStickersSerializeVersion = 4;
-constexpr auto kMaxSavedStickerSetsCount = 1000;
-constexpr auto kDefaultStickerInstallDate = TimeId(1);
 
 constexpr auto kSinglePeerTypeUserOld = qint32(1);
 constexpr auto kSinglePeerTypeChatOld = qint32(2);
@@ -109,10 +120,14 @@ enum { // Local Storage Keys
 	lskMediaLastPlaybackPositions = 0x1c, // no data
 	lskBotStorages = 0x1d, // data: PeerId botId
 	lskPrefs = 0x1e, // no data
-	lskWalletKey = 0x1f, // no data, legacy wallet record
+	lskWalletKey = 0x1f,
 	lskWalletEngineKey = 0x20, // no data, legacy single-file storage
 	lskWalletEngineStorages = 0x21, // data: QString key
 };
+
+[[nodiscard]] QString SecretChatMediaCacheFolder() {
+	return u"scmedia_"_q;
+}
 
 auto EmptyMessageDraftSources()
 -> const base::flat_map<Data::DraftKey, MessageDraftSource> & {
@@ -195,6 +210,7 @@ Account::Account(not_null<Main::Account*> owner, const QString &dataName)
 }
 
 Account::~Account() {
+	_secretContext.reset();
 	Expects(!_writeSearchSuggestionsTimer.isActive());
 
 	if (_localKey) {
@@ -242,12 +258,43 @@ void Account::startAdded(MTP::AuthKeyPtr localKey) {
 	clearLegacyFiles();
 }
 
+void Account::replaceLocalKey(MTP::AuthKeyPtr localKey) {
+	Expects(localKey != nullptr);
+
+	resetSecretChatState(false);
+	_localKey = std::move(localKey);
+	_mapChanged = true;
+	writeMap();
+	writeMtpData();
+	writeMtpConfig();
+}
+
 void Account::clearLegacyFiles() {
+	if (_secretChatsIndexUnreadable) {
+		LOG(("SecretChats Error: skipping account file cleanup, "
+			"secret chat index unreadable."));
+		return;
+	}
 	const auto weak = base::make_weak(_owner);
-	ClearLegacyFiles(_basePath, [weak, this](
-			FnMut<void(base::flat_set<QString>&&)> then) {
+	ClearLegacyFiles(
+		_basePath,
+		[weak, this](FnMut<void(base::flat_set<QString>&&)> then) {
 		crl::on_main(weak, [this, then = std::move(then)]() mutable {
-			then(collectGoodNames());
+			const auto base = _basePath;
+			auto keep = collectGoodNames();
+			crl::async([
+				base,
+				keep = std::move(keep),
+				then = std::move(then)
+			]() mutable {
+				const auto files = QDir(base).entryList(
+					{ u"secret-chats.db*"_q, u"scmedia_*"_q },
+					QDir::AllEntries | QDir::Hidden | QDir::System);
+				for (const auto &name : files) {
+					keep.emplace(name);
+				}
+				then(std::move(keep));
+			});
 		});
 	});
 }
@@ -279,12 +326,28 @@ base::flat_set<QString> Account::collectGoodNames() const {
 		_roundPlaceholderKey,
 		_inlineBotsDownloadsKey,
 		_mediaLastPlaybackPositionsKey,
+		_giftMarketAttributesKey,
 	};
 	auto result = base::flat_set<QString>{
 		"map0",
 		"map1",
 		"maps",
 		"configs",
+		"secret-chats.db",
+		"secret-chats.db.lock",
+		"secret-chats.db.lock.rmlock",
+		"secret-chats.db-journal",
+		"secret-chats.db.anchor",
+		"secret-chats.db.anchor-journal",
+		"scmk",
+		"scmkt",
+		"scmkg",
+		"scmkgt",
+		"scmkb",
+		"scmkbt",
+		"scmkc",
+		"scmkct",
+		"keysecret_scmk",
 	};
 	const auto push = [&](FileKey key) {
 		if (!key) {
@@ -308,6 +371,14 @@ base::flat_set<QString> Account::collectGoodNames() const {
 	}
 	for (const auto &[key, value] : _walletEngineStoragesMap) {
 		push(value);
+	}
+	for (const auto &[key, value] : _secretChatsMap) {
+		if (value.mediaCache) {
+			result.emplace(
+				SecretChatMediaCacheFolder()
+					+ ToFilePart(
+					value.mediaCache));
+		}
 	}
 	for (const auto &value : keys) {
 		push(value);
@@ -375,9 +446,9 @@ Account::ReadMapResult Account::readMapWith(
 	quint64 searchSuggestionsKey = 0;
 	quint64 roundPlaceholderKey = 0;
 	quint64 inlineBotsDownloadsKey = 0;
-	quint64 mediaLastPlaybackPositionsKey = 0;
-	quint64 walletLegacyKey = 0;
-	quint64 walletEngineLegacyKey = 0;
+	auto mediaLastPlaybackPositionsKey = quint64(0);
+	auto walletLegacyKey = quint64(0);
+	auto walletEngineLegacyKey = quint64(0);
 	base::flat_map<QString, FileKey> walletEngineStoragesMap;
 	QByteArray webviewStorageTokenBots, webviewStorageTokenOther;
 	while (!map.stream.atEnd()) {
@@ -599,6 +670,8 @@ Account::ReadMapResult Account::readMapWith(
 
 	if (_prefsKey) {
 		readPrefs();
+		_giftMarketAttributesKey = readPref<QByteArray>(
+			kGiftMarketAttributesKeyPref).toULongLong();
 	}
 	if (_locationsKey) {
 		readLocations();
@@ -819,19 +892,39 @@ void Account::writeMap() {
 	_mapChanged = false;
 }
 
-void Account::reset() {
+void Account::reset(FnMut<void()> done) {
+	_readingFeatured = 0;
+	_preloadedStickerSets.clear();
 	_writeSearchSuggestionsTimer.cancel();
 
+	_voiceDrafts = nullptr;
+	ScheduleRemoveFolder(VoiceDrafts::Path(_basePath));
+
 	auto names = collectGoodNames();
+	const auto secret = [](const auto &name) {
+		return name.startsWith(u"secret-chats.db"_q)
+			|| name.startsWith(u"scmedia_"_q)
+			|| name.startsWith(u"scmk"_q)
+			|| name.startsWith(u"keysecret_scmk"_q);
+	};
+	for (auto i = names.begin(); i != names.end();) {
+		i = secret(*i) ? names.erase(i) : std::next(i);
+	}
+	resetSecretChatState(!std::exchange(_secretLogoutScheduled, false));
 	_draftsMap.clear();
 	_draftCursorsMap.clear();
 	_draftsNotReadMap.clear();
 	_botStoragesMap.clear();
 	_botStoragesNotReadMap.clear();
 	_prefsKey = _locationsKey = _trustedPeersKey = 0;
+	_trustedPeers.clear();
+	_trustedPayPerMessage.clear();
 	_prefs.clear();
 	_prefsChanged = false;
 	_writePrefsTimer.cancel();
+	_trustedPeers.clear();
+	_trustedPayPerMessage.clear();
+	_trustedPeersRead = false;
 	_recentStickersKeyOld = 0;
 	_installedStickersKey = 0;
 	_featuredStickersKey = 0;
@@ -849,8 +942,10 @@ void Account::reset() {
 	_settingsKey = _recentHashtagsAndBotsKey = _exportSettingsKey = 0;
 	_searchSuggestionsKey = 0;
 	_roundPlaceholderKey = 0;
+	_roundPlaceholder = QImage();
 	_inlineBotsDownloadsKey = 0;
 	_mediaLastPlaybackPositionsKey = 0;
+	_giftMarketAttributesKey = 0;
 	_walletEngineStoragesMap.clear();
 	_oldMapVersion = 0;
 	_fileLocations.clear();
@@ -863,6 +958,8 @@ void Account::reset() {
 	_cacheBigFileTotalSizeLimit = Database::Settings().totalSizeLimit;
 	_cacheBigFileTotalTimeLimit = Database::Settings().totalTimeLimit;
 	_mediaLastPlaybackPosition.clear();
+	_recentSentHashtags.clear();
+	_recentSearchHashtags.clear();
 
 	const auto wvbots = _webviewStorageIdBots.path;
 	const auto wvother = _webviewStorageIdOther.path;
@@ -902,7 +999,13 @@ void Account::reset() {
 		QDir(temp).removeRecursively();
 	});
 
-	Local::sync();
+	details::SyncAsync([
+		done = std::move(done),
+		release = SecretChatContext::HoldExit()
+	]() mutable {
+		done();
+		release();
+	});
 }
 
 void Account::writeLocations() {
@@ -1374,21 +1477,10 @@ void Account::writeDrafts(not_null<History*> history) {
 		sources,
 		[&](auto&&...) { ++count; });
 	if (!count) {
-		auto i = _draftsMap.find(peerId);
-		if (i != _draftsMap.cend()) {
-			ClearKey(i->second, _basePath);
-			_draftsMap.erase(i);
-			writeMapDelayed();
+		if (clearDraftFile(peerId, DraftPart::Text)) {
+			_draftsNotReadMap.remove(peerId);
 		}
-
-		_draftsNotReadMap.remove(peerId);
 		return;
-	}
-
-	auto i = _draftsMap.find(peerId);
-	if (i == _draftsMap.cend()) {
-		i = _draftsMap.emplace(peerId, GenerateKey(_basePath)).first;
-		writeMapQueued();
 	}
 
 	auto size = int(sizeof(quint64) * 2 + sizeof(quint32));
@@ -1461,10 +1553,12 @@ void Account::writeDrafts(not_null<History*> history) {
 
 	Serialize::writeDraftReplies(data.stream, &history->session(), replies);
 
-	FileWriteDescriptor file(i->second, _basePath);
-	file.writeEncrypted(data, _localKey);
-
-	_draftsNotReadMap.remove(peerId);
+	if (writeDraftFile(peerId, DraftPart::Text, data)) {
+		_draftsNotReadMap.remove(peerId);
+	} else {
+		_draftsNotReadMap.emplace(peerId, true);
+		writeMapDelayed();
+	}
 }
 
 void Account::writeDraftCursors(not_null<History*> history) {
@@ -1485,12 +1579,6 @@ void Account::writeDraftCursors(not_null<History*> history) {
 		clearDraftCursors(peerId);
 		return;
 	}
-	auto i = _draftCursorsMap.find(peerId);
-	if (i == _draftCursorsMap.cend()) {
-		i = _draftCursorsMap.emplace(peerId, GenerateKey(_basePath)).first;
-		writeMapQueued();
-	}
-
 	auto size = int(sizeof(quint64) * 2
 		+ sizeof(quint32)
 		+ (sizeof(qint64) + sizeof(qint32) * 3) * count);
@@ -1520,28 +1608,19 @@ void Account::writeDraftCursors(not_null<History*> history) {
 		sources,
 		writeCallback);
 
-	FileWriteDescriptor file(i->second, _basePath);
-	file.writeEncrypted(data, _localKey);
-}
-
-void Account::clearDraftCursors(PeerId peerId) {
-	const auto i = _draftCursorsMap.find(peerId);
-	if (i != _draftCursorsMap.cend()) {
-		ClearKey(i->second, _basePath);
-		_draftCursorsMap.erase(i);
+	if (!writeDraftFile(peerId, DraftPart::Cursor, data)) {
+		_draftsNotReadMap.emplace(peerId, true);
 		writeMapDelayed();
 	}
 }
 
-void Account::readDraftCursors(PeerId peerId, Data::HistoryDrafts &map) {
-	const auto j = _draftCursorsMap.find(peerId);
-	if (j == _draftCursorsMap.cend()) {
-		return;
-	}
+void Account::clearDraftCursors(PeerId peerId) {
+	(void)clearDraftFile(peerId, DraftPart::Cursor);
+}
 
+void Account::readDraftCursors(PeerId peerId, Data::HistoryDrafts &map) {
 	FileReadDescriptor draft;
-	if (!ReadEncryptedFile(draft, j->second, _basePath, _localKey)) {
-		clearDraftCursors(peerId);
+	if (!readDraftFile(peerId, DraftPart::Cursor, draft)) {
 		return;
 	}
 	quint64 tag = 0;
@@ -1628,20 +1707,17 @@ void Account::readDraftsWithCursors(not_null<History*> history) {
 
 	PeerId peerId = history->peer->id;
 	if (!_draftsNotReadMap.remove(peerId)) {
-		clearDraftCursors(peerId);
+		if (!peerIsSecretChat(peerId)) {
+			clearDraftCursors(peerId);
+		}
 		return;
 	}
 
-	const auto j = _draftsMap.find(peerId);
-	if (j == _draftsMap.cend()) {
-		clearDraftCursors(peerId);
-		return;
-	}
 	FileReadDescriptor draft;
-	if (!ReadEncryptedFile(draft, j->second, _basePath, _localKey)) {
-		ClearKey(j->second, _basePath);
-		_draftsMap.erase(j);
-		clearDraftCursors(peerId);
+	if (!readDraftFile(peerId, DraftPart::Text, draft)) {
+		if (!peerIsSecretChat(peerId)) {
+			clearDraftCursors(peerId);
+		}
 		return;
 	}
 
@@ -1659,8 +1735,7 @@ void Account::readDraftsWithCursors(not_null<History*> history) {
 	draft.stream >> draftPeerSerialized >> count;
 	const auto draftPeer = DeserializePeerId(draftPeerSerialized);
 	if (!count || count > 1000 || draftPeer != peerId) {
-		ClearKey(j->second, _basePath);
-		_draftsMap.erase(j);
+		(void)clearDraftFile(peerId, DraftPart::Text);
 		clearDraftCursors(peerId);
 		return;
 	}
@@ -1749,8 +1824,7 @@ void Account::readDraftsWithCursors(not_null<History*> history) {
 		}
 	}
 	if (draft.stream.status() != QDataStream::Ok) {
-		ClearKey(j->second, _basePath);
-		_draftsMap.erase(j);
+		(void)clearDraftFile(peerId, DraftPart::Text);
 		clearDraftCursors(peerId);
 		return;
 	}
@@ -1834,7 +1908,18 @@ void Account::readDraftsWithCursorsLegacy(
 }
 
 bool Account::hasDraftCursors(PeerId peer) {
-	return _draftCursorsMap.contains(peer);
+	if (!peerIsSecretChat(peer)) {
+		return _draftCursorsMap.contains(peer);
+	}
+	if (const auto i = _draftCursorsMap.find(peer);
+			i != _draftCursorsMap.end() && i->second == FileKey(0)) {
+		return false;
+	}
+	const auto id = peerToSecretChat(peer);
+	const auto i = _secretChatsMap.find(id);
+	return !_secretChatsIndexUnreadable
+		&& i != _secretChatsMap.end()
+		&& !i->second.cursor.isEmpty();
 }
 
 void Account::writeFileLocation(MediaKey location, const Core::FileLocation &local) {
@@ -2068,6 +2153,10 @@ void Account::writeStickerSets(
 		const Data::StickersSetsOrder &order) {
 	using SetFlag = Data::StickersSetFlag;
 
+	if (_readingFeatured == stickersKey) {
+		_readingFeatured = 0;
+	}
+	_preloadedStickerSets.remove(stickersKey);
 	const auto &sets = _owner->session().data().stickers().sets();
 	if (sets.empty()) {
 		if (stickersKey) {
@@ -2162,278 +2251,6 @@ void Account::writeStickerSets(
 
 	FileWriteDescriptor file(stickersKey, _basePath);
 	file.writeEncrypted(data, _localKey);
-}
-
-void Account::readStickerSets(
-		FileKey &stickersKey,
-		Data::StickersSetsOrder *outOrder,
-		Data::StickersSetFlags readingFlags) {
-	using SetFlag = Data::StickersSetFlag;
-
-	if (!stickersKey) {
-		return;
-	}
-
-	FileReadDescriptor stickers;
-	if (!ReadEncryptedFile(stickers, stickersKey, _basePath, _localKey)) {
-		ClearKey(stickersKey, _basePath);
-		stickersKey = 0;
-		writeMapDelayed();
-		return;
-	}
-
-	const auto failed = [&] {
-		ClearKey(stickersKey, _basePath);
-		stickersKey = 0;
-	};
-
-	auto &sets = _owner->session().data().stickers().setsRef();
-	if (outOrder) outOrder->clear();
-
-	quint32 versionTag = 0;
-	qint32 version = 0;
-	stickers.stream >> versionTag >> version;
-	if (versionTag != kStickersVersionTag || version < 2) {
-		// Old data, without sticker set thumbnails.
-		return failed();
-	}
-	qint32 count = 0;
-	stickers.stream >> count;
-	if (!CheckStreamStatus(stickers.stream)
-		|| (count < 0)
-		|| (count > kMaxSavedStickerSetsCount)) {
-		return failed();
-	}
-	for (auto i = 0; i != count; ++i) {
-		quint64 setId = 0, setAccessHash = 0, setHash = 0;
-		quint64 setThumbnailDocumentId = 0;
-		QString setTitle, setShortName;
-		qint32 scnt = 0;
-		qint32 setInstallDate = 0;
-		Data::StickersSetFlags setFlags = 0;
-		qint32 setFlagsValue = 0;
-		qint32 setThumbnailType = qint32(StickerType::Webp);
-		ImageLocation setThumbnail;
-
-		stickers.stream
-			>> setId
-			>> setAccessHash
-			>> setHash
-			>> setTitle
-			>> setShortName
-			>> scnt
-			>> setFlagsValue
-			>> setInstallDate;
-		if (version > 2) {
-			stickers.stream >> setThumbnailDocumentId;
-			if (version > 3) {
-				stickers.stream >> setThumbnailType;
-			}
-		}
-
-		constexpr auto kLegacyFlagWebm = (1 << 8);
-		if ((version < 4) && (setFlagsValue & kLegacyFlagWebm)) {
-			setThumbnailType = qint32(StickerType::Webm);
-		}
-		const auto thumbnail = Serialize::readImageLocation(
-			stickers.version,
-			stickers.stream);
-		if (!thumbnail || !CheckStreamStatus(stickers.stream)) {
-			return failed();
-		} else if (thumbnail->valid() && thumbnail->isLegacy()) {
-			// No thumb_version information in legacy location.
-			return failed();
-		} else {
-			setThumbnail = *thumbnail;
-		}
-
-		setFlags = Data::StickersSetFlags::from_raw(setFlagsValue);
-		if (setId == Data::Stickers::DefaultSetId) {
-			setTitle = tr::lng_stickers_default_set(tr::now);
-			setFlags |= SetFlag::Official | SetFlag::Special;
-		} else if (setId == Data::Stickers::CustomSetId) {
-			setTitle = u"Custom stickers"_q;
-			setFlags |= SetFlag::Special;
-		} else if ((setId == Data::Stickers::CloudRecentSetId)
-				|| (setId == Data::Stickers::CloudRecentAttachedSetId)) {
-			setTitle = tr::lng_recent_stickers(tr::now);
-			setFlags |= SetFlag::Special;
-		} else if (setId == Data::Stickers::FavedSetId) {
-			setTitle = Lang::Hard::FavedSetTitle();
-			setFlags |= SetFlag::Special;
-		} else if (!setId) {
-			continue;
-		}
-
-		auto it = sets.find(setId);
-		auto settingSet = (it == sets.cend());
-		if (settingSet) {
-			// We will set this flags from order lists when reading those stickers.
-			setFlags &= ~(SetFlag::Installed | SetFlag::Featured);
-			it = sets.emplace(setId, std::make_unique<Data::StickersSet>(
-				&_owner->session().data(),
-				setId,
-				setAccessHash,
-				setHash,
-				setTitle,
-				setShortName,
-				0,
-				setFlags,
-				setInstallDate)).first;
-			it->second->thumbnailDocumentId = setThumbnailDocumentId;
-		}
-		const auto set = it->second.get();
-		const auto inputSet = set->identifier();
-		const auto fillStickers = set->stickers.isEmpty();
-
-		if (scnt < 0) { // disabled not loaded set
-			if (!set->count || fillStickers) {
-				set->count = -scnt;
-			}
-			continue;
-		}
-
-		if (fillStickers) {
-			set->stickers.reserve(scnt);
-			set->count = 0;
-		}
-
-		Serialize::Document::StickerSetInfo info(
-			setId,
-			setAccessHash,
-			setShortName);
-		base::flat_set<DocumentId> read;
-		for (int32 j = 0; j < scnt; ++j) {
-			auto document = Serialize::Document::readStickerFromStream(
-				&_owner->session(),
-				stickers.version,
-				stickers.stream, info);
-			if (!CheckStreamStatus(stickers.stream)) {
-				return failed();
-			} else if (!document
-				|| !document->sticker()
-				|| read.contains(document->id)) {
-				continue;
-			}
-			read.emplace(document->id);
-			if (fillStickers) {
-				set->stickers.push_back(document);
-				if (!(set->flags & SetFlag::Special)) {
-					if (!document->sticker()->set.id) {
-						document->sticker()->set = inputSet;
-					}
-				}
-				++set->count;
-			}
-		}
-
-		qint32 datesCount = 0;
-		stickers.stream >> datesCount;
-		if (datesCount > 0) {
-			if (datesCount != scnt) {
-				return failed();
-			}
-			const auto fillDates
-				= ((set->id == Data::Stickers::CloudRecentSetId)
-					|| (set->id == Data::Stickers::CloudRecentAttachedSetId))
-				&& (set->stickers.size() == datesCount);
-			if (fillDates) {
-				set->dates.clear();
-				set->dates.reserve(datesCount);
-			}
-			for (auto i = 0; i != datesCount; ++i) {
-				qint32 date = 0;
-				stickers.stream >> date;
-				if (fillDates) {
-					set->dates.push_back(TimeId(date));
-				}
-			}
-		}
-
-		qint32 emojiCount = 0;
-		stickers.stream >> emojiCount;
-		if (!CheckStreamStatus(stickers.stream) || emojiCount < 0) {
-			return failed();
-		}
-		for (int32 j = 0; j < emojiCount; ++j) {
-			QString emojiString;
-			qint32 stickersCount;
-			stickers.stream >> emojiString >> stickersCount;
-			Data::StickersPack pack;
-			pack.reserve(stickersCount);
-			for (int32 k = 0; k < stickersCount; ++k) {
-				quint64 id;
-				stickers.stream >> id;
-				const auto doc = _owner->session().data().document(id);
-				if (!doc->sticker()) continue;
-
-				pack.push_back(doc);
-			}
-			if (fillStickers) {
-				if (auto emoji = Ui::Emoji::Find(emojiString)) {
-					emoji = emoji->original();
-					set->emoji[emoji] = std::move(pack);
-				}
-			}
-		}
-
-		if (settingSet) {
-			if (version < 4
-				&& setThumbnailType == qint32(StickerType::Webp)
-				&& !set->stickers.empty()
-				&& set->stickers.front()->sticker()) {
-				const auto first = set->stickers.front();
-				setThumbnailType = qint32(first->sticker()->type);
-			}
-			const auto thumbType = [&] {
-				switch (setThumbnailType) {
-				case qint32(StickerType::Webp): return StickerType::Webp;
-				case qint32(StickerType::Tgs): return StickerType::Tgs;
-				case qint32(StickerType::Webm): return StickerType::Webm;
-				}
-				return StickerType::Webp;
-			}();
-			set->setThumbnail(
-				ImageWithLocation{ .location = setThumbnail }, thumbType);
-		}
-	}
-
-	// Read orders of installed and featured stickers.
-	if (outOrder) {
-		auto outOrderCount = quint32();
-		stickers.stream >> outOrderCount;
-		if (!CheckStreamStatus(stickers.stream) || outOrderCount > 1000) {
-			return failed();
-		}
-		outOrder->reserve(outOrderCount);
-		for (auto i = 0; i != outOrderCount; ++i) {
-			auto value = uint64();
-			stickers.stream >> value;
-			if (!CheckStreamStatus(stickers.stream)) {
-				outOrder->clear();
-				return failed();
-			}
-			outOrder->push_back(value);
-		}
-	}
-	if (!CheckStreamStatus(stickers.stream)) {
-		return failed();
-	}
-
-	// Set flags that we dropped above from the order.
-	if (readingFlags && outOrder) {
-		for (const auto setId : std::as_const(*outOrder)) {
-			auto it = sets.find(setId);
-			if (it != sets.cend()) {
-				const auto set = it->second.get();
-				set->flags |= readingFlags;
-				if ((readingFlags == SetFlag::Installed)
-					&& !set->installDate) {
-					set->installDate = kDefaultStickerInstallDate;
-				}
-			}
-		}
-	}
 }
 
 void Account::writeInstalledStickers() {
@@ -2717,41 +2534,10 @@ void Account::readInstalledStickers() {
 		return importOldRecentStickers();
 	}
 
-	_owner->session().data().stickers().setsRef().clear();
 	readStickerSets(
 		_installedStickersKey,
 		&_owner->session().data().stickers().setsOrderRef(),
 		Data::StickersSetFlag::Installed);
-}
-
-void Account::readFeaturedStickers() {
-	DEBUG_LOG(("Init: Read featured sticker sets."));
-
-	readStickerSets(
-		_featuredStickersKey,
-		&_owner->session().data().stickers().featuredSetsOrderRef(),
-		Data::StickersSetFlag::Featured);
-
-	const auto &sets = _owner->session().data().stickers().sets();
-	const auto &order = _owner->session().data().stickers().featuredSetsOrder();
-	int unreadCount = 0;
-	for (const auto setId : order) {
-		auto it = sets.find(setId);
-		if (it != sets.cend()
-			&& (it->second->flags & Data::StickersSetFlag::Unread)) {
-			++unreadCount;
-		}
-	}
-	_owner->session().data().stickers().setFeaturedSetsUnreadCount(unreadCount);
-}
-
-void Account::readFeaturedCustomEmoji() {
-	DEBUG_LOG(("Init: Read featured emoji sets."));
-
-	readStickerSets(
-		_featuredCustomEmojiKey,
-		&_owner->session().data().stickers().featuredEmojiSetsOrderRef(),
-		Data::StickersSetFlag::Featured);
 }
 
 void Account::readRecentStickers() {
@@ -2817,6 +2603,7 @@ void Account::readInstalledCustomEmoji() {
 }
 
 void Account::writeSavedGifs() {
+	_preloadedStickerSets.remove(_savedGifsKey);
 	const auto &saved = _owner->session().data().stickers().savedGifs();
 	if (saved.isEmpty()) {
 		if (_savedGifsKey) {
@@ -2847,28 +2634,27 @@ void Account::writeSavedGifs() {
 void Account::readSavedGifs() {
 	DEBUG_LOG(("Init: Read saved GIFs."));
 
-	if (!_savedGifsKey) {
+	const auto file = _preloadedStickerSets.take(
+		_savedGifsKey).value_or(nullptr);
+	if (!file) {
 		return;
 	}
-
-	FileReadDescriptor gifs;
-	if (!ReadEncryptedFile(gifs, _savedGifsKey, _basePath, _localKey)) {
-		ClearKey(_savedGifsKey, _basePath);
-		_savedGifsKey = 0;
-		writeMapDelayed();
-		return;
-	}
-
+	auto &gifs = *file;
 	auto &saved = _owner->session().data().stickers().savedGifsRef();
 	const auto failed = [&] {
 		ClearKey(_savedGifsKey, _basePath);
 		_savedGifsKey = 0;
+		writeMapDelayed();
 		saved.clear();
 	};
 	saved.clear();
 
-	quint32 cnt;
+	auto cnt = quint32();
 	gifs.stream >> cnt;
+	if (!CheckStreamStatus(gifs.stream)
+		|| cnt > gifs.buffer.bytesAvailable() / qint64(sizeof(quint64))) {
+		return failed();
+	}
 	saved.reserve(cnt);
 	OrderedSet<DocumentId> read;
 	for (uint32 i = 0; i < cnt; ++i) {
@@ -2890,13 +2676,10 @@ void Account::readSavedGifs() {
 }
 
 void Account::writeRecentHashtagsAndBots() {
-	const auto &write = cRecentWriteHashtags();
-	const auto &search = cRecentSearchHashtags();
 	const auto &bots = _owner->session().recentInlineBots().list();
+	const auto &write = _recentSentHashtags;
+	const auto &search = _recentSearchHashtags;
 
-	if (write.isEmpty() && search.isEmpty() && bots.empty()) {
-		readRecentHashtagsAndBots();
-	}
 	if (write.isEmpty() && search.isEmpty() && bots.empty()) {
 		if (_recentHashtagsAndBotsKey) {
 			ClearKey(_recentHashtagsAndBotsKey, _basePath);
@@ -2978,8 +2761,8 @@ void Account::readRecentHashtagsAndBots() {
 			search.push_back({ tag.trimmed(), count });
 		}
 	}
-	cSetRecentWriteHashtags(write);
-	cSetRecentSearchHashtags(search);
+	_recentSentHashtags = std::move(write);
+	_recentSearchHashtags = std::move(search);
 
 	if (!hashtags.stream.atEnd()) {
 		hashtags.stream >> botsCount;
@@ -3007,12 +2790,11 @@ void Account::readRecentHashtagsAndBots() {
 	}
 }
 
-std::optional<RecentHashtagPack> Account::saveRecentHashtags(
-		Fn<RecentHashtagPack()> getPack,
+void Account::saveRecentHashtags(
+		RecentHashtagPack &recent,
 		const QString &text) {
 	auto found = false;
 	auto m = QRegularExpressionMatch();
-	auto recent = getPack();
 	for (auto i = 0, next = 0
 		; (m = TextUtilities::RegExpHashtag(false).match(text, i)).hasMatch()
 		; i = next) {
@@ -3030,36 +2812,53 @@ std::optional<RecentHashtagPack> Account::saveRecentHashtags(
 		if (TextUtilities::RegExpHashtagExclude().match(tag).hasMatch()) {
 			continue;
 		}
-		if (!found
-			&& cRecentWriteHashtags().isEmpty()
-			&& cRecentSearchHashtags().isEmpty()) {
+		if (!found) {
 			readRecentHashtagsAndBots();
-			recent = getPack();
+			found = true;
 		}
-		found = true;
 		Local::incrementRecentHashtag(recent, tag);
 	}
-	return found ? base::make_optional(recent) : std::nullopt;
+	if (found) {
+		writeRecentHashtagsAndBots();
+	}
+}
+
+void Account::removeRecentHashtag(
+		RecentHashtagPack &recent,
+		const QString &tag) {
+	readRecentHashtagsAndBots();
+	const auto removed = recent.removeIf([&](const auto &entry) {
+		return entry.first == tag;
+	});
+	if (removed) {
+		writeRecentHashtagsAndBots();
+	}
 }
 
 void Account::saveRecentSentHashtags(const QString &text) {
-	const auto result = saveRecentHashtags(
-		[] { return cRecentWriteHashtags(); },
-		text);
-	if (result) {
-		cSetRecentWriteHashtags(*result);
-		writeRecentHashtagsAndBots();
-	}
+	saveRecentHashtags(_recentSentHashtags, text);
 }
 
 void Account::saveRecentSearchHashtags(const QString &text) {
-	const auto result = saveRecentHashtags(
-		[] { return cRecentSearchHashtags(); },
-		text);
-	if (result) {
-		cSetRecentSearchHashtags(*result);
-		writeRecentHashtagsAndBots();
-	}
+	saveRecentHashtags(_recentSearchHashtags, text);
+}
+
+const RecentHashtagPack &Account::recentSentHashtags() {
+	readRecentHashtagsAndBots();
+	return _recentSentHashtags;
+}
+
+const RecentHashtagPack &Account::recentSearchHashtags() {
+	readRecentHashtagsAndBots();
+	return _recentSearchHashtags;
+}
+
+void Account::removeRecentSentHashtag(const QString &tag) {
+	removeRecentHashtag(_recentSentHashtags, tag);
+}
+
+void Account::removeRecentSearchHashtag(const QString &tag) {
+	removeRecentHashtag(_recentSearchHashtags, tag);
 }
 
 void Account::writeExportSettings(const Export::Settings &settings) {
@@ -3071,6 +2870,7 @@ void Account::writeExportSettings(const Export::Settings &settings) {
 		&& settings.path == check.path
 		&& settings.format == check.format
 		&& settings.availableAt == check.availableAt
+		&& !settings.hasDateLimits()
 		&& !settings.onlySinglePeer()) {
 		if (_exportSettingsKey) {
 			ClearKey(_exportSettingsKey, _basePath);
@@ -3116,8 +2916,12 @@ void Account::writeExportSettings(const Export::Settings &settings) {
 	}, [&](const MTPDinputPeerChannelFromMessage &) {
 		Unexpected("From message peer in single peer export settings.");
 	});
-	data.stream << qint32(settings.singlePeerDateRange.from);
-	data.stream << qint32(settings.singlePeerDateRange.till);
+	data.stream << qint32(settings.singlePeerFrom);
+	data.stream << qint32(settings.singlePeerTill);
+	if (settings.onlySingleTopic()) {
+		data.stream << qint32(settings.singleTopicRootId);
+		data.stream << settings.singleTopicTitle;
+	}
 
 	FileWriteDescriptor file(_exportSettingsKey, _basePath);
 	file.writeEncrypted(data, _localKey);
@@ -3212,10 +3016,14 @@ Export::Settings Account::readExportSettings() {
 		}
 		Unexpected("Type in export data single peer.");
 	}();
-	result.singlePeerDateRange = {
-		.from = singlePeerFrom,
-		.till = singlePeerTill,
-	};
+	result.singlePeerFrom = singlePeerFrom;
+	result.singlePeerTill = singlePeerTill;
+	if (!file.stream.atEnd()) {
+		file.stream >> result.singleTopicRootId;
+	}
+	if (!file.stream.atEnd()) {
+		file.stream >> result.singleTopicTitle;
+	}
 	return (file.stream.status() == QDataStream::Ok && result.validate())
 		? result
 		: Export::Settings();
@@ -3522,22 +3330,11 @@ void Account::readTrustedPeers() {
 	}
 	qint32 payPerMessageCount = 0;
 	trusted.stream >> payPerMessageCount;
-	const auto owner = _owner->sessionExists()
-		? &_owner->session().data()
-		: nullptr;
 	for (int i = 0; i < payPerMessageCount; ++i) {
 		auto value = quint64();
 		auto stars = qint32();
 		trusted.stream >> value >> stars;
-		const auto peerId = DeserializePeerId(value);
-		const auto peer = owner ? owner->peerLoaded(peerId) : nullptr;
-		const auto now = peer ? peer->starsPerMessage() : stars;
-		if (now > 0 && now <= stars) {
-			_trustedPayPerMessage.emplace(peerId, stars);
-		}
-	}
-	if (_trustedPayPerMessage.size() != payPerMessageCount) {
-		writeTrustedPeers();
+		_trustedPayPerMessage.emplace(DeserializePeerId(value), stars);
 	}
 }
 
@@ -3632,18 +3429,9 @@ bool Account::isPeerTrustedPayForMessage(
 		&& (i->second >= starsPerMessage);
 }
 
-bool Account::peerTrustedPayForMessageRead() const {
-	return _trustedPeersRead;
-}
-
-bool Account::hasPeerTrustedPayForMessageEntry(PeerId peerId) const {
-	return _trustedPayPerMessage.contains(peerId);
-}
-
 void Account::clearPeerTrustedPayForMessage(PeerId peerId) {
-	const auto i = _trustedPayPerMessage.find(peerId);
-	if (i != end(_trustedPayPerMessage)) {
-		_trustedPayPerMessage.erase(i);
+	readTrustedPeers();
+	if (_trustedPayPerMessage.remove(peerId)) {
 		writeTrustedPeers();
 	}
 }

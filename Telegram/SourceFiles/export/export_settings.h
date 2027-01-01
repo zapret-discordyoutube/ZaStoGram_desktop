@@ -7,7 +7,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "export/export_date_range.h"
 #include "base/flags.h"
 #include "base/flat_map.h"
 
@@ -86,7 +85,8 @@ struct Settings {
 	MediaSettings media;
 
 	MTPInputPeer singlePeer = MTP_inputPeerEmpty();
-	MessageDateRange singlePeerDateRange;
+	TimeId singlePeerFrom = 0;
+	TimeId singlePeerTill = 0;
 
 	int32 singleTopicRootId = 0;
 	uint64 singleTopicPeerId = 0;
@@ -96,6 +96,10 @@ struct Settings {
 
 	bool onlySinglePeer() const {
 		return singlePeer.type() != mtpc_inputPeerEmpty;
+	}
+
+	bool hasDateLimits() const {
+		return (singlePeerFrom > 0) || (singlePeerTill > 0);
 	}
 
 	bool onlySingleTopic() const {

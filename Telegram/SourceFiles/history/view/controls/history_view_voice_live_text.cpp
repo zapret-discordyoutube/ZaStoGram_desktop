@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/controls/history_view_voice_live_text.h"
 
 #include "api/api_compose_with_ai.h"
+#include "api/api_transcribes.h"
 #include "boxes/compose_ai_box.h"
 #include "chat_helpers/compose/compose_show.h"
 #include "chat_helpers/message_field.h"
@@ -20,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_drafts.h"
 #include "data/data_session.h"
 #include "history/history.h"
+#include "history/history_item_transcription.h"
 #include "history/view/controls/history_view_voice_record_button.h"
 #include "info/channel_statistics/boosts/giveaway/boost_badge.h"
 #include "lang/lang_keys.h"
@@ -77,6 +79,8 @@ constexpr auto kRebuildMax = crl::time(1200);
 constexpr auto kGlowRest = 0.35;
 constexpr auto kGlowStep = 0.02;
 constexpr auto kGlowSteps = 4;
+constexpr auto kMaxTranscriptionLength = 8192;
+constexpr auto kMaxTranscriptionUnits = 2048;
 
 constexpr auto kTextOptions = TextParseOptions{
 	TextParseMultiline | TextParseMarkdown | TextParseColorized,
@@ -97,6 +101,30 @@ using Unit = Speech::Recognizer::Unit;
 
 [[nodiscard]] bool NeedsSpace(const QString &text, bool join) {
 	return !join && !text.isEmpty() && !text.back().isSpace();
+}
+
+[[nodiscard]] float64 Middle(const Unit &unit, float64 start) {
+	return start + (unit.start + unit.end) / 2.;
+}
+
+void AppendKept(
+		std::vector<Unit> &to,
+		const std::vector<Unit> &units,
+		float64 start,
+		VoiceLiveText::Trim trim,
+		float64 origin) {
+	for (const auto &unit : units) {
+		const auto from = start + unit.start;
+		const auto till = std::min(start + unit.end, trim.till);
+		if (Kept(trim, Middle(unit, start))) {
+			to.push_back({
+				.text = unit.text,
+				.start = (from > trim.from) ? std::max(from - origin, 0.) : 0.,
+				.end = std::max(till - origin, 0.),
+				.join = unit.join,
+			});
+		}
+	}
 }
 
 [[nodiscard]] crl::time RebuildDuration(int lines) {
@@ -233,6 +261,48 @@ std::unique_ptr<Data::Draft> TakeHeldDraft(
 	return result;
 }
 
+HistoryTranscription ComposeTranscription(
+		const VoiceLiveText::Dictation &dictation,
+		not_null<const Speech::Recognizer*> recognizer) {
+	if (!recognizer->succeeded() || recognizer->overflowed()) {
+		return {};
+	}
+	const auto &trim = dictation.trim;
+	const auto origin = dictation.origin;
+	auto units = std::vector<Unit>();
+	AppendKept(units, dictation.kept, 0., trim, origin);
+	const auto prefix = int(units.size());
+	AppendKept(units, recognizer->units(), dictation.start, trim, origin);
+	const auto filtered = !Full(trim);
+	auto result = HistoryTranscription();
+	auto &text = result.text;
+	auto time = 0;
+	for (auto i = 0, count = int(units.size()); i != count; ++i) {
+		const auto &unit = units[i];
+		const auto space = (filtered || i <= prefix)
+			? NeedsSpace(text, unit.join)
+			: !unit.join;
+		if (space) {
+			text.append(QChar(' '));
+		}
+		auto range = Api::AppendTranscriptionUnit(
+			text,
+			unit.text,
+			unit.start,
+			unit.end);
+		time = std::max(time, range.startMs);
+		range.startMs = time;
+		range.endMs = std::max(time, range.endMs);
+		result.units.push_back(range);
+	}
+	if (!HasSendText(text)
+		|| int(text.size()) > kMaxTranscriptionLength
+		|| int(result.units.size()) > kMaxTranscriptionUnits) {
+		return {};
+	}
+	return result;
+}
+
 VoiceLiveText::VoiceLiveText(
 	not_null<Ui::RpWidget*> parent,
 	std::shared_ptr<ChatHelpers::Show> show,
@@ -240,7 +310,8 @@ VoiceLiveText::VoiceLiveText(
 	not_null<Speech::Recognizer*> recognizer,
 	not_null<VoiceRecordButton*> level,
 	Fn<void()> settings,
-	Fn<void(QString)> send)
+	Fn<void(QString)> send,
+	bool allowAi)
 : RpWidget(parent)
 , _show(std::move(show))
 , _st(st)
@@ -286,7 +357,8 @@ VoiceLiveText::VoiceLiveText(
 	&st.live.loading))
 , _shimmer(Ui::CreateChild<Ui::RpWidget>(_enhance->entity()))
 , _effects([=] { update(_textRect); })
-, _glow(kGlowRest) {
+, _glow(kGlowRest)
+, _allowAi(allowAi) {
 	const auto circle = [=](not_null<Ui::RpWidget*> button) {
 		button->paintOn([=](QPainter &p) {
 			auto hq = PainterHighQualityEnabler(p);
@@ -393,6 +465,7 @@ void VoiceLiveText::pause() {
 	_paused = true;
 	_menu = nullptr;
 	_trim = Trim();
+	_origin = 0.;
 	_drag = std::nullopt;
 	if (!anim::Disabled()) {
 		_glowAnimation.start([=] {
@@ -412,30 +485,18 @@ void VoiceLiveText::resume(float64 shift) {
 		_head = _shown;
 		_kept.clear();
 	} else {
+		if (!_recognizer->succeeded()) {
+			_uncertain = true;
+		}
 		auto kept = std::vector<Unit>();
-		const auto fold = [&](const Unit &unit, float64 start) {
-			const auto from = start + unit.start;
-			const auto till = start + unit.end;
-			if (Kept(_trim, (from + till) / 2.)) {
-				kept.push_back({
-					.text = unit.text,
-					.start = std::max(from, _trim.from) - _trim.from,
-					.end = std::min(till, _trim.till) - _trim.from,
-					.join = unit.join,
-				});
-			}
-		};
-		for (const auto &unit : _kept) {
-			fold(unit, 0.);
-		}
-		for (const auto &unit : _recognizer->units()) {
-			fold(unit, _start);
-		}
+		AppendKept(kept, _kept, 0., _trim, _origin);
+		AppendKept(kept, _recognizer->units(), _start, _trim, _origin);
 		_kept = std::move(kept);
 	}
 	_fixed = std::nullopt;
 	_field = nullptr;
 	_paused = false;
+	_cut = false;
 	_start = _recognizer->resume() + shift;
 	if (!anim::Disabled()) {
 		_glowAnimation.start([=] {
@@ -449,6 +510,9 @@ void VoiceLiveText::setTrim(Trim trim, bool dragging) {
 	const auto closed = dragging && _field && !_fixed;
 	if (closed) {
 		_field = nullptr;
+	}
+	if (_cut) {
+		_uncertain = true;
 	}
 	if (dragging) {
 		_drag = trim;
@@ -477,6 +541,43 @@ void VoiceLiveText::setTrim(Trim trim, bool dragging) {
 		return;
 	}
 	_effects.blend(_text, extentWindow(_to), textPalette());
+}
+
+void VoiceLiveText::trimApplied(float64 origin) {
+	if (_drag) {
+		_uncertain = true;
+	}
+	_cut = true;
+	_origin = origin;
+}
+
+std::optional<QString> VoiceLiveText::editedText() const {
+	return (_fixed || _head) ? std::make_optional(_shown) : std::nullopt;
+}
+
+void VoiceLiveText::restoreEditedText(QString text) {
+	_fixed = std::move(text);
+	refresh();
+}
+
+rpl::producer<> VoiceLiveText::edits() const {
+	return _edits.events();
+}
+
+std::optional<VoiceLiveText::Dictation> VoiceLiveText::dictation() const {
+	if (_fixed
+		|| _head
+		|| _drag
+		|| _uncertain
+		|| !_recognizer->downloaded()) {
+		return std::nullopt;
+	}
+	return Dictation{
+		.kept = _kept,
+		.trim = _paused ? _trim : Trim(),
+		.origin = _paused ? _origin : 0.,
+		.start = _start,
+	};
 }
 
 bool VoiceLiveText::handlesKeys() const {
@@ -553,7 +654,7 @@ VoiceLiveText::Composed VoiceLiveText::composed() const {
 	};
 	const auto filter = _paused && !_head && (_drag || !Full(_trim));
 	const auto add = [&](const Unit &unit, float64 start) {
-		const auto middle = start + (unit.start + unit.end) / 2.;
+		const auto middle = Middle(unit, start);
 		const auto was = !filter || Kept(_trim, middle);
 		const auto is = (filter && _drag) ? Kept(*_drag, middle) : was;
 		if (!was && !is) {
@@ -852,7 +953,9 @@ void VoiceLiveText::updateRow() {
 
 void VoiceLiveText::toggleRow(bool starting) {
 	const auto has = HasSendText(_shown);
-	const auto enhance = _paused && (has || _original || _styling);
+	const auto enhance = _allowAi
+		&& _paused
+		&& (has || _original || _styling);
 	const auto instant = anim::type::instant;
 	const auto fade = (_paused || starting || isHidden() || anim::Disabled())
 		? instant
@@ -1003,6 +1106,9 @@ void VoiceLiveText::paintShimmer(QPainter &p) {
 
 void VoiceLiveText::setRowText(int available) {
 	if (_paused) {
+		if (!_allowAi) {
+			return;
+		}
 		// The button elides the full caption itself, keeping it as its name.
 		const auto enhance = _enhance->entity();
 		enhance->setText(
@@ -1144,6 +1250,7 @@ void VoiceLiveText::startEditing(QPoint point) {
 		if (text != _shown) {
 			_fixed = text;
 			refresh();
+			_edits.fire({});
 		}
 	}, field->lifetime());
 	field->heightChanges() | rpl::on_next([=] {
@@ -1163,7 +1270,7 @@ void VoiceLiveText::startEditing(QPoint point) {
 }
 
 void VoiceLiveText::showStyles() {
-	if (_menu || _styling || !_paused) {
+	if (!_allowAi || _menu || _styling || !_paused) {
 		return;
 	}
 	_menu = base::make_unique_q<Ui::PopupMenu>(this, _st.live.menu);
@@ -1201,6 +1308,9 @@ void VoiceLiveText::showStyles() {
 }
 
 void VoiceLiveText::showStylesBox() {
+	if (!_allowAi) {
+		return;
+	}
 	_field = nullptr;
 	const auto source = _shown;
 	const auto fixed = _fixed || _head;
@@ -1216,7 +1326,7 @@ void VoiceLiveText::showStylesBox() {
 
 void VoiceLiveText::applyStyle(const Data::AiComposeTone *tone) {
 	const auto source = _original.value_or(_shown);
-	if (_styling || !_paused || source.trimmed().isEmpty()) {
+	if (!_allowAi || _styling || !_paused || source.trimmed().isEmpty()) {
 		return;
 	}
 	_field = nullptr;
@@ -1276,6 +1386,7 @@ void VoiceLiveText::styled(
 		}
 		_fixed = text;
 	});
+	_edits.fire({});
 }
 
 void VoiceLiveText::styleFailed(const QString &error) {
@@ -1301,6 +1412,7 @@ void VoiceLiveText::reset() {
 		const auto original = base::take(_original);
 		_fixed = _originalFixed ? original : std::nullopt;
 	});
+	_edits.fire({});
 }
 
 void VoiceLiveText::swapText(Fn<void()> apply) {

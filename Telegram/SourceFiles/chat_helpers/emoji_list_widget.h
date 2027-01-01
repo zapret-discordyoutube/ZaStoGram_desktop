@@ -67,7 +67,7 @@ class MediaPreviewWidget;
 
 namespace ChatHelpers {
 
-struct EmojiKeyboardRow;
+struct GridRow;
 
 inline constexpr auto kEmojiSectionCount = 8;
 
@@ -130,6 +130,9 @@ public:
 
 	void refreshRecent() override;
 	void clearSelection() override;
+	Ui::TabbedSearch *searchField() override {
+		return _search.get();
+	}
 	object_ptr<TabbedSelector::InnerFooter> createFooter() override;
 
 	void afterShown() override;
@@ -152,8 +155,8 @@ public:
 	void refreshEmoji();
 
 	bool focusSearch();
-	[[nodiscard]] QRect moveKeyboardSelection(int key);
-	void activateKeyboardSelection();
+	[[nodiscard]] QRect moveKeyboardSelection(int key) override;
+	void activateKeyboardSelection() override;
 	void clearKeyboardSelection();
 
 	[[nodiscard]] rpl::producer<EmojiChosen> chosen() const;
@@ -391,7 +394,7 @@ private:
 	void updateSelected();
 	void setSelected(OverState newSelected);
 	void activateEmoji(OverEmoji over);
-	[[nodiscard]] std::vector<EmojiKeyboardRow> keyboardRows() const;
+	[[nodiscard]] std::vector<GridRow> keyboardRows() const;
 	void setPressed(OverState newPressed);
 
 	void fillRecentMenu(
@@ -611,7 +614,6 @@ private:
 	RightButton _restore;
 	Ui::RoundRect _collapsedBg;
 
-	bool _keyboardSelection = false;
 	OverState _selected;
 	OverState _pressed;
 	OverState _pickerSelected;

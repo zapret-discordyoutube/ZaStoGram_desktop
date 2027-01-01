@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtproto_config.h"
 #include "mtproto/runtime/runtime_environment.h"
 #include "main/main_account_archive.h"
+#include "secret_chats/secret_chats_instance.h"
 #include "storage/localstorage.h"
 #include "storage/serialize_common.h"
 #include "storage/serialize_peer.h"
@@ -212,6 +213,7 @@ void Account::destroySession(DestroyReason reason) {
 	// listener may enter a nested event dispatch that drains crl::on_main.
 	// Nothing may delete this Account while we're still on the stack.
 	_destroyingSession = true;
+	_session->secretChats().shutdown();
 	_sessionValue = nullptr;
 
 	if (reason == DestroyReason::LoggedOut) {
@@ -560,18 +562,39 @@ void Account::forcedLogOut() {
 				&session(),
 				AccountArchive::Reason::ForcedLogout),
 			AccountArchive::Reason::ForcedLogout);
+		_resetKeysOnLogout = true;
 		loggedOut();
-		resetAuthorizationKeys();
 	}
 }
 
 void Account::loggedOut() {
-	_loggingOut = false;
+	if (_retiringSecretChats) {
+		return;
+	}
 	Media::Player::mixer()->stopAndClear();
+	if (sessionExists()
+		&& local().retireSecretChats(
+			crl::guard(this, [=] { finishLoggedOut(); }))) {
+		_retiringSecretChats = _loggingOut = true;
+		_session->secretChats().shutdown();
+		return;
+	}
+	finishLoggedOut();
+}
+
+void Account::finishLoggedOut() {
+	_retiringSecretChats = _loggingOut = true;
+	_domain->beginLogoutFlush();
 	destroySession(DestroyReason::LoggedOut);
 	Tgw::EraseStorage(this);
-	local().reset();
 	cSetOtherOnline(0);
+	if (std::exchange(_resetKeysOnLogout, false)) {
+		resetAuthorizationKeys();
+	}
+	local().reset(crl::guard(this, [=] {
+		_retiringSecretChats = _loggingOut = false;
+		_domain->finishLogoutFlush();
+	}));
 	AccountArchive::NotifyPending();
 }
 

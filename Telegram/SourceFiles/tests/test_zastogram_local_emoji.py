@@ -53,9 +53,9 @@ def test_wire_never_gets_local_only_emoji():
         "void ApiWrap::sendBotStart(")
     assert "DropDisallowedCustomEmoji(peer, sending).entities" in body
     # Локальное сообщение строится из полного текста.
-    assert "}, sending, media);" in body
+    assert "addNewLocalMessage(std::move(fields), sending, media);" in body
     assert body.index("DropDisallowedCustomEmoji(peer, sending)") < body.index(
-        "}, sending, media);")
+        "addNewLocalMessage(std::move(fields), sending, media);")
     assert api.count("DropDisallowedCustomEmoji(") >= 4
 
     editing = source("api/api_editing.cpp")
@@ -73,7 +73,7 @@ def test_server_reply_keeps_local_only_emoji():
     assert "localPremiumEmoji()" in body
     assert "session->premium()" in body
     assert "current.text != received.text" in body
-    assert "setText(KeepLocalOnlyEmoji(" in item
+    assert "setTextOrTranscription(\n\t\t\t\tKeepLocalOnlyEmoji(" in item
 
 
 if __name__ == "__main__":

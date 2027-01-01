@@ -9,8 +9,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/binary_guard.h"
 #include "base/flags.h"
+#include "base/weak_ptr.h"
 #include "core/file_location.h"
 #include "data/data_cloud_file.h"
+#include "data/data_document_shapes.h"
 #include "data/data_types.h"
 
 class HistoryItem;
@@ -25,6 +27,10 @@ class Source;
 namespace Core {
 enum class NameType : uchar;
 } // namespace Core
+
+namespace Core::SecretChatsSelftests {
+struct DownloadAccess;
+} // namespace Core::SecretChatsSelftests
 
 namespace Storage {
 class StreamedFileDownloader;
@@ -105,13 +111,53 @@ struct VideoData : public DocumentAdditionalData {
 	crl::time startTs = 0;
 };
 
-using RoundData = VoiceData;
+namespace Data {
+
+struct VideoMessageTrackMap {
+	QRectF primary;
+	QRectF secondary;
+};
+
+struct VideoMessageLayout {
+	bool swapped = false;
+	bool pip = false;
+};
+
+struct VideoMessagePipCorner {
+	bool left = false;
+	bool bottom = false;
+};
+
+struct VideoMessageEvent {
+	int64 pts = 0;
+	std::variant<
+		VideoMessageTrackMap,
+		VideoMessageShape,
+		VideoMessageLayout,
+		QPointF,
+		VideoMessagePipCorner> change;
+	bool instant = false;
+};
+
+[[nodiscard]] std::vector<VideoMessageEvent> VideoMessageShapeEvents(
+	const std::vector<VideoMessageShapeChange> &changes,
+	int64 ticksPerMs);
+[[nodiscard]] auto SerializeVideoMessageShapes(
+	const std::vector<VideoMessageEvent> &events)
+-> std::optional<MTPVideoMessageDisplayMetadata>;
+
+} // namespace Data
+
+struct RoundData : public VoiceData {
+	std::vector<Data::VideoMessageEvent> events;
+	bool noncircle = false;
+};
 
 namespace Serialize {
 class Document;
 } // namespace Serialize;
 
-class DocumentData final {
+class DocumentData final : public base::has_weak_ptr {
 public:
 	DocumentData(not_null<Data::Session*> owner, DocumentId id);
 	~DocumentData();
@@ -214,7 +260,9 @@ public:
 	void recountIsImage();
 	[[nodiscard]] bool supportsStreaming() const;
 	void setNotSupportsStreaming();
-	void setDataAndCache(const QByteArray &data);
+	void setDataAndCache(
+		const QByteArray &data,
+		std::optional<uint8> tag = std::nullopt);
 	bool checkWallPaperProperties();
 	[[nodiscard]] bool isWallPaper() const;
 	[[nodiscard]] bool isPatternWallPaper() const;
@@ -245,7 +293,9 @@ public:
 		bool isPremiumSticker);
 
 	[[nodiscard]] QByteArray inlineThumbnailBytes() const {
-		return _inlineThumbnailBytes;
+		return mediaAccessible()
+			? _inlineThumbnailBytes
+			: QByteArray();
 	}
 	[[nodiscard]] bool inlineThumbnailIsPath() const {
 		return (_flags & Flag::InlineThumbnailIsPath);
@@ -273,6 +323,15 @@ public:
 	void setStoryMedia(bool value);
 	[[nodiscard]] bool storyMedia() const;
 
+	void setIsSecretFile();
+	[[nodiscard]] bool isSecretFile() const;
+	[[nodiscard]] bool mediaAccessible() const;
+	void setSecretExpiration(TimeId destroyAt);
+	void scrubSecretData();
+	void setSecretChatId(SecretChatId chatId);
+	[[nodiscard]] SecretChatId secretChatId() const;
+	[[nodiscard]] Storage::Cache::Key secretFileCacheKey() const;
+
 	void setRemoteLocation(
 		int32 dc,
 		uint64 access,
@@ -285,6 +344,7 @@ public:
 	[[nodiscard]] bool hasWebLocation() const;
 	[[nodiscard]] bool isNull() const;
 	[[nodiscard]] MTPInputDocument mtpInput() const;
+	[[nodiscard]] int32 dcId() const;
 	[[nodiscard]] QByteArray fileReference() const;
 	void refreshFileReference(const QByteArray &value);
 
@@ -338,6 +398,8 @@ public:
 	std::unique_ptr<Data::UploadState> uploadingData;
 
 private:
+	friend struct Core::SecretChatsSelftests::DownloadAccess;
+
 	enum class Flag : ushort {
 		StreamingMaybeYes = 0x0001,
 		StreamingMaybeNo = 0x0002,
@@ -354,6 +416,7 @@ private:
 		StoryDocument = 0x1000,
 		SilentVideo = 0x2000,
 		FileSaveForbidden = 0x4000,
+		SecretFile = 0x8000,
 	};
 	using Flags = base::flags<Flag>;
 	friend constexpr bool is_flag_type(Flag) { return true; };
@@ -420,6 +483,9 @@ private:
 	Core::FileLocation _location;
 	std::unique_ptr<DocumentAdditionalData> _additional;
 	mutable Flags _flags = kStreamingSupportedUnknown;
+	SecretChatId _secretChatId;
+	TimeId _secretDestroyAt = 0;
+	bool _secretDataScrubbed = false;
 	GoodThumbnailState _goodThumbnailState = GoodThumbnailState();
 	Core::NameType _nameType = Core::NameType();
 	std::unique_ptr<FileLoader> _loader;

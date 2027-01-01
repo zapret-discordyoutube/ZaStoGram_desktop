@@ -190,7 +190,8 @@ struct State final {
 			modifications,
 			video->thumbnail.size(),
 			video->duration,
-			video->hasAudio);
+			video->hasAudio,
+			state->list.files.front().size);
 }
 
 [[nodiscard]] not_null<State*> AddGifWidget(
@@ -529,20 +530,22 @@ void CaptionBox(
 		input,
 		[=](not_null<DocumentData*>) { return true; });
 
-	const auto aiButton = Ui::SetupCaptionAiButton({
-		.parent = input->parentWidget(),
-		.field = input,
-		.session = &controller->session(),
-		.show = controller->uiShow(),
-		.chatStyle = chatStyle,
-	});
-	rpl::combine(
-		box->sizeValue(),
-		input->geometryValue()
-	) | rpl::on_next([=](QSize, QRect) {
-		Ui::UpdateCaptionAiButtonGeometry(aiButton, input);
-		aiButton->raise();
-	}, aiButton->lifetime());
+	if (!peer->isSecretChat()) {
+		const auto aiButton = Ui::SetupCaptionAiButton({
+			.parent = input->parentWidget(),
+			.field = input,
+			.session = &controller->session(),
+			.show = controller->uiShow(),
+			.chatStyle = chatStyle,
+		});
+		rpl::combine(
+			box->sizeValue(),
+			input->geometryValue()
+		) | rpl::on_next([=](QSize, QRect) {
+			Ui::UpdateCaptionAiButtonGeometry(aiButton, input);
+			aiButton->raise();
+		}, aiButton->lifetime());
+	}
 
 	const auto sendMenuDetails = [=] { return details; };
 	struct Autocomplete {
@@ -768,7 +771,7 @@ void EditCaptionBox(
 		};
 		if (item->isUploading()) {
 			item->setText(std::move(text));
-			data->requestViewResize(view);
+			data->requestItemResize(item);
 			if (item->groupId()) {
 				data->groups().refreshMessage(item, true);
 			}

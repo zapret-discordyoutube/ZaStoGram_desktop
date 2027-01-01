@@ -434,7 +434,6 @@ struct File {
 		Unavailable,
 		FileType,
 		FileSize,
-		DateLimits,
 	};
 	FileLocation location;
 	int64 size = 0;
@@ -970,7 +969,7 @@ struct ActionTopicCreate {
 
 struct ActionTopicEdit {
 	Utf8String title;
-	std::optional<uint64> iconEmojiId = 0;
+	std::optional<uint64> iconEmojiId;
 };
 
 struct ActionSuggestProfilePhoto {

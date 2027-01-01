@@ -19,8 +19,11 @@ namespace {
 
 class MTProtoTranslateProvider final : public TranslateProvider {
 public:
-	explicit MTProtoTranslateProvider(not_null<Main::Session*> session)
+	MTProtoTranslateProvider(
+		not_null<Main::Session*> session,
+		Fn<QString()> ref)
 	: _session(session)
+	, _ref(std::move(ref))
 	, _api(&session->mtp()) {
 	}
 
@@ -98,13 +101,17 @@ public:
 			for (const auto &request : requests) {
 				ids.push_back(MTP_int(MsgId(request.msgId)));
 			}
+			const auto ref = _ref ? _ref() : QString();
 			_api.request(MTPmessages_TranslateText(
-				MTP_flags(Flag::f_peer | Flag::f_id),
+				MTP_flags(Flag::f_peer
+					| Flag::f_id
+					| (ref.isEmpty() ? Flag() : Flag::f_ref)),
 				peer->input(),
 				MTP_vector<MTPint>(ids),
 				MTPVector<MTPTextWithEntities>(),
 				MTP_string(to.twoLetterCode()),
-				MTPstring() // tone
+				MTPstring(), // tone
+				MTP_string(ref)
 			)).done([=](const MTPmessages_TranslatedText &result) {
 				doneFromList(result.data().vresult().v);
 			}).fail([=](const MTP::Error &) {
@@ -143,7 +150,8 @@ public:
 			MTPVector<MTPint>(),
 			MTP_vector<MTPTextWithEntities>(text),
 			MTP_string(to.twoLetterCode()),
-			MTPstring() // tone
+			MTPstring(), // tone
+			MTPstring() // ref
 		)).done([=](const MTPmessages_TranslatedText &result) {
 			doneFromList(result.data().vresult().v);
 		}).fail([=](const MTP::Error &) {
@@ -153,6 +161,7 @@ public:
 
 private:
 	const not_null<Main::Session*> _session;
+	const Fn<QString()> _ref;
 	MTP::Sender _api;
 
 };
@@ -160,8 +169,11 @@ private:
 } // namespace
 
 std::unique_ptr<TranslateProvider> CreateMTProtoTranslateProvider(
-		not_null<Main::Session*> session) {
-	return std::make_unique<MTProtoTranslateProvider>(session);
+		not_null<Main::Session*> session,
+		Fn<QString()> ref) {
+	return std::make_unique<MTProtoTranslateProvider>(
+		session,
+		std::move(ref));
 }
 
 } // namespace Ui

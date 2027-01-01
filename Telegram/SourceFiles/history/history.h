@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_thread.h"
 #include "data/data_types.h"
 #include "history/view/history_view_send_action.h"
+#include "spellcheck/spellcheck_types.h"
 
 class QPainter;
 class History;
@@ -23,10 +24,10 @@ class HistoryTranslation;
 class HistoryItem;
 struct HistoryItemCommonFields;
 struct HistoryMessageMarkupData;
+struct HistoryNewsTranslation;
 class HistoryMainElementDelegateMixin;
 class HistoryStreamedDrafts;
 class HistoryTopMessageHint;
-struct LanguageId;
 
 namespace Data {
 struct Draft;
@@ -156,7 +157,9 @@ public:
 	void destroyMessage(not_null<HistoryItem*> item);
 	void destroyMessagesByDates(TimeId minDate, TimeId maxDate);
 	void destroyMessagesByTopic(MsgId topicRootId);
-	void destroyMessagesBySublist(not_null<PeerData*> sublistPeer);
+	void destroyMessagesBySublist(
+		not_null<PeerData*> sublistPeer,
+		MsgId tillId = 0);
 
 	void unpinMessagesFor(MsgId topicRootId, PeerId monoforumPeerId);
 
@@ -193,6 +196,13 @@ public:
 		HistoryItemCommonFields &&fields,
 		not_null<GameData*> game);
 	not_null<HistoryItem*> addNewLocalMessage(not_null<HistoryItem*> item);
+
+	void addCreatedOlderLocalSlice(
+		const std::vector<not_null<HistoryItem*>> &items);
+	void addCreatedLocalSliceBefore(
+		MsgId beforeId,
+		const std::vector<not_null<HistoryItem*>> &items);
+	void addCreatedLocalMessage(not_null<HistoryItem*> item);
 
 	not_null<HistoryItem*> addSponsoredMessage(
 		MsgId id,
@@ -245,7 +255,10 @@ public:
 	// Some old unread count is known, but we read history till some place.
 	[[nodiscard]] bool unreadCountRefreshNeeded(MsgId readTillId) const;
 
-	void setUnreadCount(int newUnreadCount);
+	void setUnreadCount(int newUnreadCount, MsgId removedId = 0);
+	[[nodiscard]] MsgId pendingReadTill() const;
+	void setPendingReadTill(MsgId till);
+	void setUnreadCountSuppressed(bool suppressed);
 	void setUnreadMark(bool unread);
 	void setFakeUnreadWhileOpened(bool enabled);
 	[[nodiscard]] bool fakeUnreadWhileOpened() const;
@@ -488,6 +501,7 @@ public:
 	void updateCommunityRegistration();
 	void communityChatsListDateChanged(TimeId wasDate);
 	[[nodiscard]] bool isLinkedCommunityMember() const;
+	void setupLocalOnlyEntry();
 
 	// Interface for Data::Histories.
 	void setInboxReadTill(MsgId upTo);
@@ -506,6 +520,13 @@ public:
 	[[nodiscard]] LanguageId translateOfferedFrom() const;
 	void translateTo(LanguageId id);
 	[[nodiscard]] LanguageId translatedTo() const;
+	[[nodiscard]] bool translationOffered() const;
+	void chooseTranslateTo(LanguageId id, bool translate);
+
+	void startNewsTranslation(LanguageId to, std::vector<LanguageId> skip);
+	bool offerNewsTranslation(LanguageId from);
+	void finishNewsTranslation();
+	[[nodiscard]] LanguageId newsTranslateTo() const;
 
 	[[nodiscard]] HistoryTranslation *translation() const;
 
@@ -719,6 +740,9 @@ private:
 	std::optional<MsgId> _inboxReadBefore;
 	std::optional<MsgId> _outboxReadBefore;
 	std::optional<int> _unreadCount;
+	MsgId _pendingReadTill = 0;
+	int _pendingReadCount = 0;
+	bool _unreadCountSuppressed = false;
 	int _unreadPollVotesCount = 0;
 	std::optional<HistoryItem*> _lastMessage;
 	std::optional<HistoryItem*> _lastServerMessage;
@@ -745,6 +769,9 @@ private:
 	};
 	std::unique_ptr<BuildingBlock> _buildingFrontBlock;
 	std::unique_ptr<HistoryTranslation> _translation;
+	std::unique_ptr<HistoryNewsTranslation> _newsTranslation;
+	LanguageId _translateToChosen;
+	bool _translateTurnedOff = false;
 
 	Data::HistoryDrafts _drafts;
 	base::flat_map<Data::DraftKey, TimeId> _acceptCloudDraftsAfter;

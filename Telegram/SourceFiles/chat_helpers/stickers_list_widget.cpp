@@ -18,8 +18,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/share_box.h"
 #include "boxes/sticker_set_box.h"
 #include "boxes/stickers_box.h"
+#include "chat_helpers/sticker_pack_undo.h"
 #include "chat_helpers/stickers_list_footer.h"
 #include "chat_helpers/stickers_lottie.h"
+#include "chat_helpers/tabbed_grid_navigation.h"
 #include "core/application.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
@@ -179,8 +181,6 @@ struct StickersListWidget::Sticker {
 	QImage savedFrame;
 	QSize savedFrameFor;
 	QImage premiumLock;
-
-	void ensureMediaCreated();
 };
 
 struct StickersListWidget::Set {
@@ -197,6 +197,8 @@ struct StickersListWidget::Set {
 	Set &operator=(Set &&other);
 	~Set();
 
+	[[nodiscard]] Sticker &stickerWithMedia(int index);
+
 	uint64 id = 0;
 	Data::StickersSet *set = nullptr;
 	DocumentData *thumbnailDocument = nullptr;
@@ -212,6 +214,7 @@ struct StickersListWidget::Set {
 
 	int count = 0;
 	bool externalLayout = false;
+	bool hasHeavyData = false;
 };
 
 auto StickersListWidget::PrepareStickers(
@@ -251,11 +254,14 @@ StickersListWidget::Set &StickersListWidget::Set::operator=(
 	Set &&other) = default;
 StickersListWidget::Set::~Set() = default;
 
-void StickersListWidget::Sticker::ensureMediaCreated() {
-	if (documentMedia) {
-		return;
+StickersListWidget::Sticker &StickersListWidget::Set::stickerWithMedia(
+		int index) {
+	auto &sticker = stickers[index];
+	if (!sticker.documentMedia) {
+		sticker.documentMedia = sticker.document->createMediaView();
+		hasHeavyData = true;
 	}
-	documentMedia = document->createMediaView();
+	return sticker;
 }
 
 StickersListWidget::StickersListWidget(
@@ -533,7 +539,7 @@ void StickersListWidget::checkVisibleFeatured(
 }
 
 void StickersListWidget::preloadMoreOfficial() {
-	if (_officialRequestId) {
+	if (_officialRequestId || _officialAllLoaded) {
 		return;
 	}
 	_officialRequestId = _api.request(MTPmessages_GetOldFeaturedStickers(
@@ -543,10 +549,13 @@ void StickersListWidget::preloadMoreOfficial() {
 	)).done([=](const MTPmessages_FeaturedStickers &result) {
 		_officialRequestId = 0;
 		result.match([&](const MTPDmessages_featuredStickersNotModified &d) {
+			_officialAllLoaded = true;
 			LOG(("Api Error: messages.featuredStickersNotModified."));
 		}, [&](const MTPDmessages_featuredStickers &data) {
 			const auto &list = data.vsets().v;
 			_officialOffset += list.size();
+			_officialAllLoaded = list.empty()
+				|| (_officialOffset >= data.vcount().v);
 			for (int i = 0, l = list.size(); i != l; ++i) {
 				const auto set = session().data().stickers().feedSet(
 					list[i]);
@@ -563,7 +572,7 @@ void StickersListWidget::preloadMoreOfficial() {
 		});
 		resizeToWidth(width());
 		repaintItems();
-	}).send();
+	}).fail([=] { _officialRequestId = 0; }).send();
 }
 
 void StickersListWidget::readVisibleFeatured(
@@ -813,9 +822,9 @@ void StickersListWidget::searchForSets(
 		_filteredStickers = session().data().stickers().getListByEmoji(
 			std::move(emoji),
 			0,
-			true);
+			Data::Stickers::EmojiSuggestions::All);
 	}
-	if (_searchQuery != cleaned) {
+	if (_searchNextQuery != cleaned) {
 		toggleSearchLoading(false);
 		if (const auto requestId = base::take(_searchSetsRequestId)) {
 			_api.request(requestId).cancel();
@@ -834,8 +843,8 @@ void StickersListWidget::searchForSets(
 		_searchSelectedSetId = 0;
 		_searchShortcutsScroll = 0;
 		_searchShortcutsDragging = false;
-		showSearchResults();
 	}
+	showSearchResults();
 }
 
 void StickersListWidget::cancelSetsSearch() {
@@ -876,6 +885,7 @@ void StickersListWidget::refreshSearchRows() {
 
 void StickersListWidget::refreshSearchRows(
 		const std::vector<uint64> *cloudSets) {
+	const auto keyboard = stickerKey();
 	clearSelection();
 
 	const auto wasSection = _section;
@@ -930,6 +940,7 @@ void StickersListWidget::refreshSearchRows(
 
 	resizeToWidth(width());
 	_recentShownCount = _filteredStickers.size();
+	restoreKeyboardSticker(keyboard);
 	updateSelected();
 }
 
@@ -1642,6 +1653,10 @@ void StickersListWidget::takeHeavyData(
 }
 
 void StickersListWidget::takeHeavyData(Set &to, Set &from) {
+	if (!from.hasHeavyData) {
+		return;
+	}
+	to.hasHeavyData = true;
 	to.lottiePlayer = std::move(from.lottiePlayer);
 	to.lottieLifetime = std::move(from.lottieLifetime);
 	auto &toList = to.stickers;
@@ -2017,8 +2032,7 @@ void StickersListWidget::paintSearchShortcutIcon(
 	if (set.stickers.empty()) {
 		return;
 	}
-	auto &sticker = set.stickers.front();
-	sticker.ensureMediaCreated();
+	const auto &sticker = set.stickerWithMedia(0);
 	const auto document = sticker.document;
 	const auto media = sticker.documentMedia.get();
 	media->thumbnailWanted(document->stickerSetOrigin());
@@ -2061,7 +2075,12 @@ void StickersListWidget::paintStickers(QPainter &p, QRect clip) {
 	paintMediaButtons(p, clip);
 
 	auto &sets = shownSets();
-	const auto selectedSticker = std::get_if<OverSticker>(&_selected);
+	if (_keyboardSelection) {
+		_overBg.paint(p, myrtlrect(keyboardRect()));
+	}
+	const auto selectedSticker = _keyboardSelection
+		? nullptr
+		: std::get_if<OverSticker>(&_selected);
 	const auto selectedButton = std::get_if<OverButton>(!v::is_null(_pressed)
 		? &_pressed
 		: &_selected);
@@ -2430,12 +2449,17 @@ void StickersListWidget::checkVisibleLottie() {
 }
 
 void StickersListWidget::clearHeavyIn(Set &set, bool clearSavedFrames) {
+	if (!base::take(set.hasHeavyData)) {
+		return;
+	}
 	const auto player = base::take(set.lottiePlayer);
 	const auto lifetime = base::take(set.lottieLifetime);
 	for (auto &sticker : set.stickers) {
 		if (clearSavedFrames) {
 			sticker.savedFrame = QImage();
 			sticker.savedFrameFor = QSize();
+		} else if (!sticker.savedFrame.isNull()) {
+			set.hasHeavyData = true;
 		}
 		sticker.webm = nullptr;
 		sticker.lottie = nullptr;
@@ -2698,7 +2722,7 @@ void StickersListWidget::clipCallback(
 		}
 
 		animationScheduler().queueRepaint(this, stickerRect(info, repaintIndex));
-		return false;
+		return (setId == SearchEmojiSectionSetId());
 	});
 }
 
@@ -3017,6 +3041,7 @@ QRect StickersListWidget::removeButtonRect(const SectionInfo &info) const {
 }
 
 void StickersListWidget::mousePressEvent(QMouseEvent *e) {
+	checkPointer(e);
 	if (e->button() != Qt::LeftButton) {
 		return;
 	}
@@ -3434,6 +3459,72 @@ Ui::MessageSendingAnimationFrom StickersListWidget::messageSentAnimationInfo(
 	};
 }
 
+StickersListWidget::KeyboardSticker StickersListWidget::stickerKey() const {
+	if (_keyboardSelection) {
+		if (const auto over = std::get_if<OverSticker>(&_selected)) {
+			const auto &set = shownSets()[over->section];
+			return { set.id, set.stickers[over->index].document };
+		}
+	}
+	return {};
+}
+
+void StickersListWidget::restoreKeyboardSticker(KeyboardSticker sticker) {
+	if (!sticker.document) {
+		return;
+	}
+	const auto cell = FindGridSticker(
+		shownSets(),
+		sticker.setId,
+		sticker.document,
+		_columnCount);
+	if (cell) {
+		const auto rect = stickerRect(cell->section, cell->index);
+		if (rect.bottom() >= getVisibleTop()
+			&& rect.top() < getVisibleBottom()) {
+			moveHighlight(rect);
+			setSelected(OverSticker{ cell->section, cell->index });
+		}
+	}
+}
+
+std::vector<GridRow> StickersListWidget::keyboardRows() const {
+	auto rows = std::vector<GridRow>();
+	enumerateSections([&](const SectionInfo &info) {
+		for (auto row = 0; row != info.rowsCount; ++row) {
+			const auto start = row * _columnCount;
+			if (start < info.count) {
+				rows.push_back({
+					.section = info.section,
+					.start = start,
+					.count = std::min(_columnCount, info.count - start),
+					.y = info.rowsTop + row * _singleSize.height(),
+				});
+			}
+		}
+		return true;
+	});
+	return rows;
+}
+
+void StickersListWidget::chooseSticker(OverSticker sticker) {
+	const auto &sets = shownSets();
+	if (sticker.section >= sets.size()
+		|| sticker.index >= sets[sticker.section].stickers.size()) {
+		return;
+	}
+	const auto &set = sets[sticker.section];
+	const auto document = set.stickers[sticker.index].document;
+	_chosen.fire({
+		.document = document,
+		.options = { .fromStickerSet = (set.set != nullptr) },
+		.messageSendingFrom = messageSentAnimationInfo(
+			sticker.section,
+			sticker.index,
+			document),
+	});
+}
+
 void StickersListWidget::mouseReleaseEvent(QMouseEvent *e) {
 	_previewTimer.cancel();
 
@@ -3505,14 +3596,7 @@ void StickersListWidget::mouseReleaseEvent(QMouseEvent *e) {
 				&& (e->modifiers() & Qt::ControlModifier)) {
 				showStickerSetBox(document, set.id);
 			} else {
-				_chosen.fire({
-					.document = document,
-					.options = { .fromStickerSet = (set.set != nullptr) },
-					.messageSendingFrom = messageSentAnimationInfo(
-						sticker->section,
-						sticker->index,
-						document),
-				});
+				chooseSticker(*sticker);
 			}
 		} else if (auto set = std::get_if<OverSet>(&pressed)) {
 			Assert(set->section >= 0 && set->section < sets.size());
@@ -3626,6 +3710,7 @@ void StickersListWidget::wheelEvent(QWheelEvent *e) {
 }
 
 void StickersListWidget::mouseMoveEvent(QMouseEvent *e) {
+	checkPointer(e);
 	_lastMousePosition = e->globalPos();
 	if (std::get_if<OverSearchShortcut>(&_pressed)
 		&& _searchShortcutsScrollMax > 0) {
@@ -3654,11 +3739,15 @@ void StickersListWidget::resizeEvent(QResizeEvent *e) {
 }
 
 void StickersListWidget::leaveEventHook(QEvent *e) {
-	clearSelection();
+	if (!_keyboardSelection) {
+		clearSelection();
+	}
 }
 
 void StickersListWidget::leaveToChildEvent(QEvent *e, QWidget *child) {
-	clearSelection();
+	if (!_keyboardSelection) {
+		clearSelection();
+	}
 }
 
 void StickersListWidget::enterFromChildEvent(QEvent *e, QWidget *child) {
@@ -3667,6 +3756,7 @@ void StickersListWidget::enterFromChildEvent(QEvent *e, QWidget *child) {
 }
 
 void StickersListWidget::clearSelection() {
+	clearHighlight();
 	setPressed(v::null);
 	setSelected(v::null);
 	repaintItems();
@@ -3712,6 +3802,7 @@ void StickersListWidget::clearHeavyData() {
 }
 
 void StickersListWidget::refreshStickers() {
+	const auto keyboard = stickerKey();
 	clearSelection();
 
 	if (_isEffects) {
@@ -3728,6 +3819,7 @@ void StickersListWidget::refreshStickers() {
 	}
 	refreshSettingsVisibility();
 
+	restoreKeyboardSticker(keyboard);
 	_lastMousePosition = QCursor::pos();
 	updateSelected();
 	repaintItems();
@@ -3762,13 +3854,24 @@ void StickersListWidget::refreshMySets() {
 }
 
 void StickersListWidget::refreshFeaturedSets() {
+	const auto &stickers = session().data().stickers();
+	if (_featuredSetsVersion != stickers.featuredSetsVersion()) {
+		_featuredSetsVersion = stickers.featuredSetsVersion();
+		if (const auto id = base::take(_officialRequestId)) {
+			_api.request(id).cancel();
+		}
+		_officialOffset = 0;
+		_officialAllLoaded = false;
+		_officialSets.clear();
+		_featuredSetsCount = 0;
+	}
 	auto wasFeaturedSetsCount = base::take(_featuredSetsCount);
 	auto wereOfficial = base::take(_officialSets);
 	_officialSets.reserve(
-		session().data().stickers().featuredSetsOrder().size()
+		stickers.featuredSetsOrder().size()
 		+ wereOfficial.size()
 		- wasFeaturedSetsCount);
-	for (const auto setId : session().data().stickers().featuredSetsOrder()) {
+	for (const auto setId : stickers.featuredSetsOrder()) {
 		const auto externalLayout = true;
 		appendSet(
 			_officialSets,
@@ -3778,7 +3881,7 @@ void StickersListWidget::refreshFeaturedSets() {
 	}
 	_featuredSetsCount = _officialSets.size();
 	if (wereOfficial.size() > wasFeaturedSetsCount) {
-		const auto &sets = session().data().stickers().sets();
+		const auto &sets = stickers.sets();
 		const auto from = begin(wereOfficial) + wasFeaturedSetsCount;
 		const auto till = end(wereOfficial);
 		for (auto i = from; i != till; ++i) {
@@ -3807,6 +3910,7 @@ void StickersListWidget::refreshSearchSets() {
 			skipPremium);
 		if (!elements.empty()) {
 			entry.lottiePlayer = nullptr;
+			entry.hasHeavyData = false;
 			entry.stickers = std::move(elements);
 		}
 		entry.thumbnailDocument = set->lookupThumbnailDocument();
@@ -4027,6 +4131,7 @@ auto StickersListWidget::collectRecentStickers() -> std::vector<Sticker> {
 }
 
 void StickersListWidget::refreshRecentStickers(bool performResize) {
+	const auto keyboard = stickerKey();
 	clearSelection();
 
 	auto recentPack = collectRecentStickers();
@@ -4067,6 +4172,7 @@ void StickersListWidget::refreshRecentStickers(bool performResize) {
 	if ((_section == Section::Stickers || _section == Section::Featured)
 			&& performResize) {
 		resizeToWidth(width());
+		restoreKeyboardSticker(keyboard);
 		updateSelected();
 	}
 }
@@ -4240,6 +4346,9 @@ std::vector<StickerIcon> StickersListWidget::fillIcons() {
 }
 
 void StickersListWidget::updateSelected() {
+	if (_keyboardSelection) {
+		return;
+	}
 	if (!v::is_null(_pressed) && !_previewShown) {
 		return;
 	}
@@ -4694,27 +4803,7 @@ object_ptr<Ui::BoxContent> MakeConfirmRemoveSetBox(
 		.text = text,
 		.confirmed = [=](Fn<void()> &&close) {
 			close();
-			const auto &sets = session->data().stickers().sets();
-			const auto it = sets.find(setId);
-			if (it != sets.cend()) {
-				const auto set = it->second.get();
-				if (set->id && set->accessHash) {
-					session->api().request(MTPmessages_UninstallStickerSet(
-						MTP_inputStickerSetID(
-							MTP_long(set->id),
-							MTP_long(set->accessHash)))
-					).send();
-				} else if (!set->shortName.isEmpty()) {
-					session->api().request(MTPmessages_UninstallStickerSet(
-						MTP_inputStickerSetShortName(
-							MTP_string(set->shortName)))
-					).send();
-				}
-				session->data().stickers().removeFromInstalled(
-					set->type(),
-					{ setId },
-					Data::Stickers::Removal::Uninstall);
-			}
+			RemoveStickerPacksWithUndo(session, { setId }, false);
 		},
 		.confirmText = tr::lng_stickers_remove_pack_confirm(),
 		.labelStyle = &st,

@@ -295,13 +295,15 @@ protected:
 	virtual void updateRowHook(not_null<PeerListRow*> row) {
 	}
 
+	void refreshContactRows();
+	bool appendRow(not_null<UserData*> user);
+
 private:
+	void rebuildRows();
 	void sort();
 	void sortByOnline();
 	void applySectionHeaders();
-	void rebuildRows();
 	void checkForEmptyRows();
-	bool appendRow(not_null<UserData*> user);
 
 	const not_null<Main::Session*> _session;
 	SortMode _sortMode = SortMode::Alphabet;
@@ -320,6 +322,7 @@ struct ChooseRecipientArgs {
 
 	using MoneyRestrictionError = RecipientMoneyRestrictionError;
 	Fn<MoneyRestrictionError(not_null<UserData*>)> moneyRestrictionError;
+	Fn<bool(not_null<PeerData*>)> secretChatFilter;
 };
 
 class ChooseRecipientBoxController
@@ -349,6 +352,7 @@ private:
 	Fn<bool(not_null<Data::Thread*>)> _filter;
 	Fn<RecipientMoneyRestrictionError(
 		not_null<UserData*>)> _moneyRestrictionError;
+	Fn<bool(not_null<PeerData*>)> _secretChatFilter;
 
 };
 

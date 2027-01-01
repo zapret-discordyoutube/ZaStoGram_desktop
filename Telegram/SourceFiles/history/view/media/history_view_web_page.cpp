@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/media/history_view_media_generic.h"
 #include "history/view/media/history_view_unique_gift.h"
 #include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_log_entry_original.h"
 #include "history/view/history_view_message.h"
 #include "history/view/history_view_reply.h"
 #include "history/view/history_view_sponsored_click_handler.h"
@@ -629,8 +630,13 @@ QSize WebPage::countOptimalSize() {
 	}
 
 	// init strings
+	const auto log = isLogEntryOriginal()
+		? _parent->Get<LogEntryOriginal>()
+		: nullptr;
+	const auto original = log && (log->page.get() == this);
 	if (_description.isEmpty()
-		&& !_data->description.text.isEmpty()
+		&& !(original && log->combined)
+		&& (original || !_data->description.text.isEmpty())
 		&& !_data->uniqueGift
 		&& !_data->auction) {
 		const auto &text = _data->description;
@@ -648,7 +654,9 @@ QSize WebPage::countOptimalSize() {
 		});
 		_description.setMarkedText(
 			st::webPageDescriptionStyle,
-			text,
+			text.empty()
+				? tr::italic(tr::lng_admin_log_empty_text(tr::now))
+				: text,
 			Ui::WebpageTextDescriptionOptions(),
 			context);
 	}
@@ -981,7 +989,7 @@ void WebPage::unloadHeavyPart() {
 }
 
 void WebPage::draw(QPainter &p, const PaintContext &context) const {
-	if (width() < rect::m::sum::h(st::msgPadding) + 1) {
+	if (tooNarrowToPaint()) {
 		return;
 	}
 	const auto st = context.st;
@@ -1410,7 +1418,7 @@ void WebPage::draw(QPainter &p, const PaintContext &context) const {
 			p.setPen(stm->msgDateFg);
 			Ui::DrawTextLeft(
 				p,
-				st::msgPadding.left(),
+				outer.left(),
 				outer.y() + outer.height() + st::mediaInBubbleSkip,
 				width(),
 				attachAdditionalInfoText);
@@ -1466,7 +1474,7 @@ WebPage::HintData *WebPage::hintData() const {
 TextState WebPage::textState(QPoint point, StateRequest request) const {
 	auto result = TextState(_parent);
 
-	if (width() < rect::m::sum::h(st::msgPadding) + 1) {
+	if (tooNarrowToPaint()) {
 		return result;
 	}
 	const auto sponsored = sponsoredData();
@@ -1839,6 +1847,15 @@ TextForMimeData WebPage::selectedText(TextSelection selection) const {
 }
 
 QMargins WebPage::inBubblePadding() const {
+	if (_parent->bubbleless()) {
+		auto result = _parent->bubblePadding();
+		if (isBubbleBottom() && !additionalInfoString().isEmpty()) {
+			result.setBottom(result.bottom()
+				+ st::mediaInBubbleSkip
+				+ st::msgDateFont->height);
+		}
+		return result;
+	}
 	return {
 		st::msgPadding.left(),
 		isBubbleTop() ? st::msgPadding.left() : 0,

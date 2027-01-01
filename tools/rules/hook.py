@@ -10,11 +10,18 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SOURCES = (".cpp", ".h", ".mm", ".cxx")
+TEXT_SUFFIXES = SOURCES + (".c", ".cc", ".hpp", ".m", ".cmake", ".txt",
+    ".py", ".sh", ".bat", ".ps1", ".json", ".yaml", ".yml", ".toml",
+    ".style", ".strings", ".tl", ".qrc", ".xml")
 LICENSE = "This file is part of "
 HARNESS = "/SourceFiles/test/"
 PLATFORM_CPP = ("_win.cpp", "_mac.cpp", "_linux.cpp", "_posix.cpp",
     "_unix.cpp", "_freebsd.cpp", "_wayland.cpp", "_x11.cpp")
 LAW_FIXTURES = "tools/rules/laws/fixtures/"
+LANG_STRINGS = "Telegram/Resources/langs/lang.strings"
+PLURAL_ENTRY = re.compile(
+    r'\s*"(\w+#(?:zero|one|two|few|many|other))"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;')
+SQLCIPHER_GENERATED_HEADER = "Telegram/ThirdParty/sqlcipher/sqlite3.h"
 URL = re.compile(r"https?://")
 PLAIN_LINES = 2
 CPP_TOKEN = re.compile(
@@ -29,6 +36,18 @@ QT_TIMER = re.compile(r"\bQTimer\b")
 QUOTED_INCLUDE = re.compile(r'\s*#\s*include\s*(?=\0)')
 QT_TIMER_HEADER = re.compile(r'"(?:[^"\n]*/)?QTimer"')
 QT_TIMER_DIAGNOSTIC = "QTimer is banned -- use base::Timer from base/timer.h."
+LINUX_MACRO = re.compile(r"\bQ_OS_LINUX\b")
+LINUX_SUGGESTION = (
+    "Q_OS_LINUX excludes BSD and other Unix platforms. For all platforms"
+    " except Windows and macOS, use #if !defined Q_OS_WIN && !defined Q_OS_MAC.")
+INEFFECTIVE_HINT = re.compile(r"\bQt\s*::\s*(ImhDate|ImhTime)\b")
+HINT_SUGGESTION = (
+    "Use Qt::ImhDigitsOnly | Qt::ImhNoPredictiveText for numeric date and time"
+    " fields. See .agents/shared/input-method-hints.md.")
+STYLE_DURATION = re.compile(r"\b(\w*Duration)\s*:\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*;")
+STYLE_DURATION_SUGGESTION = (
+    "Define animation durations as constexpr auto kName = crl::time(N);"
+    " in the .cpp file's anonymous namespace.")
 MIDDLE_DOT = "\u00B7"
 MIDDLE_DOT_DIAGNOSTIC = (
     r"Replace literal U+00B7 with \u00B7 in C++ string or character literals."
@@ -56,7 +75,9 @@ def clang_source(path):
 
 def product_source(path):
     relative = path.replace("\\", "/").removeprefix(ROOT.replace("\\", "/") + "/")
-    return path.endswith(SOURCES) and not relative.startswith(LAW_FIXTURES)
+    return (path.endswith(SOURCES)
+        and relative != SQLCIPHER_GENERATED_HEADER
+        and not relative.startswith(LAW_FIXTURES))
 
 
 def banned():
@@ -91,17 +112,21 @@ def uses_qtimer(line, code):
         include and QT_TIMER_HEADER.match(line, include.end()))
 
 
+def first_changed_line(code, changed, start, end):
+    first = code.count("\n", 0, start) + 1
+    last = first + code.count("\n", start, end)
+    return min(changed.intersection(range(first, last + 1)), default=None)
+
+
 def zero_timer_lines(code, added_lines):
     changed = set(added_lines)
     for method in ZERO_TIMER.finditer(code):
         timeout = ZERO_TIMEOUT.match(code, method.end())
         if timeout is None:
             continue
-        first = code.count("\n", 0, method.start()) + 1
-        last = first + code.count("\n", method.start(), timeout.end())
-        touched = changed.intersection(range(first, last + 1))
-        if touched:
-            yield min(touched)
+        number = first_changed_line(code, changed, method.start(), timeout.end())
+        if number:
+            yield number
 
 
 def comment_start(body):
@@ -220,13 +245,13 @@ def check_edit(payload, path):
     return 2
 
 
-def staged_changes():
+def staged_changes(source=product_source):
     # No cwd: the hook answers for the repository it was invoked in.
     diff = subprocess.check_output([
         "git", "-c", "core.quotePath=true", "diff", "--cached", "-U0", "-M",
         "--no-color", "--no-ext-diff", "--no-textconv",
         "--src-prefix=a/", "--dst-prefix=b/", "--ignore-submodules=all",
-    ], text=True)
+    ], encoding="utf-8", errors="surrogateescape")
     path, number, added, dropped, in_hunk = "", 0, {}, set(), False
     deletion_lines = {}
     for line in diff.split("\n"):
@@ -241,7 +266,7 @@ def staged_changes():
             in_hunk = True
             start, count = re.search(r"\+(\d+)(?:,(\d+))?", line).groups()
             number = int(start) - 1
-            if product_source(path) and count == "0":
+            if source(path) and count == "0":
                 deletion_lines.setdefault(path, set()).update(
                     (max(1, int(start)), int(start) + 1))
         elif in_hunk and line.startswith("-"):
@@ -250,9 +275,21 @@ def staged_changes():
             number += 1
         elif in_hunk and line.startswith("+"):
             number += 1
-            if product_source(path):
+            if source(path) or path.endswith(".style") or path == LANG_STRINGS:
                 added.setdefault(path, []).append((number, line[1:]))
     return added, dropped, deletion_lines
+
+
+def staged_text_paths():
+    changes = subprocess.check_output([
+        "git", "diff", "--cached", "--numstat", "-z", "--diff-filter=AMT",
+        "--no-renames", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all",
+    ])
+    for entry in changes.split(b"\0")[:-1]:
+        added, _, name = entry.split(b"\t", 2)
+        path = os.fsdecode(name)
+        if added != b"-" or path.endswith(TEXT_SUFFIXES):
+            yield path
 
 
 def unpaired_staged_sources():
@@ -268,6 +305,7 @@ def unpaired_staged_sources():
         elif status == b"D" and path.endswith(".h"):
             candidates.add(path[:-2] + ".cpp")
     candidates = {path for path in candidates if product_source(path)
+        and not path.startswith("Telegram/SourceFiles/tests/test_")
         and not path.endswith(PLATFORM_CPP) and "/platform/" not in "/" + path}
     if not candidates:
         return []
@@ -287,11 +325,12 @@ def staged():
                     file=sys.stderr)
             return 1
         added, dropped, deletion_lines = staged_changes()
+        paths = list(staged_text_paths())
     except subprocess.CalledProcessError as error:
         return error.returncode
     for path in deletion_lines:
         added.setdefault(path, [])
-    if added:
+    if any(product_source(path) for path in added):
         try:
             from cpp_layout import MAX_COLUMNS, TAB_WIDTH, layout_errors, line_width
         except ImportError:
@@ -302,13 +341,41 @@ def staged():
     plain, bad = 0, 0
     clang_sources = {}
     geometry_sources = {}
-    for path, lines in added.items():
-        blob = subprocess.run(["git", "show", ":" + path], stdout=subprocess.PIPE)
+    for path in paths:
+        blob = subprocess.run(["git", "cat-file", "blob", ":" + path], stdout=subprocess.PIPE)
         if blob.returncode:
             return blob.returncode
-        syntax, code = lexical_views(blob.stdout.decode("utf-8", "surrogateescape"))
-        code_lines = code.split("\n")
+        try:
+            text = blob.stdout.decode("utf-8")
+        except UnicodeDecodeError:
+            text = None
+        if text is None or text.startswith("\ufeff") or "\0" in text:
+            print(f"{path}: Save as UTF-8 without BOM.", file=sys.stderr)
+            bad += 1
+            continue
+        if path not in added:
+            continue
+        lines = added[path]
+        syntax, code = lexical_views(text)
         added_lines = [number for number, _ in lines]
+        if path.endswith(".style"):
+            changed = set(added_lines)
+            for match in STYLE_DURATION.finditer(code):
+                number = first_changed_line(code, changed, *match.span())
+                if number:
+                    print(f"{path}:{number}: warning: {match[1]}."
+                        f" {STYLE_DURATION_SUGGESTION}", file=sys.stderr)
+            continue
+        code_lines = code.split("\n")
+        if path == LANG_STRINGS:
+            for number, line in lines:
+                if not code_lines[number - 1].strip():
+                    continue
+                entry = PLURAL_ENTRY.match(line)
+                if entry and "{count}" not in entry[2]:
+                    print(f"{path}:{number}: warning: {entry[1]} is missing {{count}}."
+                        " Use a separate non-plural key for exactly 1.", file=sys.stderr)
+            continue
         if path.startswith("Telegram/SourceFiles/"):
             candidates = {number for number in added_lines
                 if QRECT_METHOD.search(code_lines[number - 1])}
@@ -317,13 +384,22 @@ def staged():
         deleted = deletion_lines.get(path, ())
         if clang_source(path):
             clang_sources[path] = (set(added_lines).union(deleted), blob.stdout)
-        for number, message in sorted(set(layout_errors(blob.stdout, added_lines, path, deleted))):
+        warnings = set()
+        errors = layout_errors(blob.stdout, added_lines, path, deleted, warnings=warnings)
+        for number, message in sorted(set(errors)):
             print(f"{path}:{number}: {message}", file=sys.stderr)
             bad += 1
+        for number, message in sorted(warnings):
+            print(f"{path}:{number}: warning: {message}", file=sys.stderr)
         for number in zero_timer_lines(code, added_lines):
             print(f"{path}:{number}: {ZERO_TIMER_DIAGNOSTIC}", file=sys.stderr)
             bad += 1
         changed = set(added_lines)
+        for hint in INEFFECTIVE_HINT.finditer(code):
+            number = first_changed_line(code, changed, *hint.span())
+            if number:
+                print(f"{path}:{number}: warning: Qt::{hint[1]} has no effect."
+                    f" {HINT_SUGGESTION}", file=sys.stderr)
         for setter in ALPHA_SETTER.finditer(code):
             number = code.count("\n", 0, setter.start(1)) + 1
             if number in changed:
@@ -336,6 +412,8 @@ def staged():
             if uses_qtimer(line, code_lines[number - 1]):
                 print(f"{path}:{number}: {QT_TIMER_DIAGNOSTIC}", file=sys.stderr)
                 bad += 1
+            if LINUX_MACRO.search(code_lines[number - 1]):
+                print(f"{path}:{number}: warning: {LINUX_SUGGESTION}", file=sys.stderr)
             width = line_width(line)
             if width > MAX_COLUMNS:
                 print(f"{path}:{number}: {width} columns (limit {MAX_COLUMNS},"

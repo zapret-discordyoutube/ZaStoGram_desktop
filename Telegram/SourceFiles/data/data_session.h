@@ -22,10 +22,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_star_gift.h"
 #include "dialogs/dialogs_main_list.h"
 #include "storage/storage_databases.h"
+#include "storage/storage_media_cache.h"
 
 class Image;
 class HistoryItem;
 class QMimeData;
+class SecretChatData;
 struct WebPageCollage;
 struct WebPageStickerSet;
 struct WebPageAuction;
@@ -83,6 +85,7 @@ class CustomEmojiManager;
 class Stories;
 class SavedMusic;
 class SavedMessages;
+class SecretChatCaches;
 class Chatbots;
 class BusinessInfo;
 struct ReactionId;
@@ -287,14 +290,38 @@ public:
 	[[nodiscard]] Storage::Cache::Database &cacheBigFile();
 	[[nodiscard]] Storage::Cache::Database &cacheEmoji();
 
+	[[nodiscard]] Storage::MediaCache &mediaCache();
+	[[nodiscard]] Storage::MediaCache *secretChatCache(
+		SecretChatId id,
+		bool create = true);
+	[[nodiscard]] Storage::MediaCache *secretChatCacheForFile(
+		uint64 fileId,
+		bool create = true);
+	[[nodiscard]] Storage::MediaCache *cacheFor(
+		not_null<const PhotoData*> photo,
+		bool create = true);
+	[[nodiscard]] Storage::MediaCache *cacheFor(
+		not_null<const DocumentData*> document,
+		bool create = true);
+	void removeSecretChatMediaCache(
+		SecretChatId id,
+		const QString &path = {});
+	void clearSecretChatMediaCaches();
+	void clearSecretChatMediaCaches(uint8 tag);
+	[[nodiscard]] auto secretChatMediaCacheStatsOnMain() const
+		-> rpl::producer<Storage::Cache::details::Stats>;
+
 	[[nodiscard]] not_null<PeerData*> peer(PeerId id);
 	[[nodiscard]] not_null<PeerData*> peer(UserId id) = delete;
 	[[nodiscard]] not_null<UserData*> user(UserId id);
 	[[nodiscard]] not_null<ChatData*> chat(ChatId id);
 	[[nodiscard]] not_null<ChannelData*> channel(ChannelId id);
+	[[nodiscard]] not_null<SecretChatData*> secretChat(SecretChatId id);
 	[[nodiscard]] not_null<UserData*> user(PeerId id) = delete;
 	[[nodiscard]] not_null<ChatData*> chat(PeerId id) = delete;
 	[[nodiscard]] not_null<ChannelData*> channel(PeerId id) = delete;
+	[[nodiscard]] auto secretChat(PeerId id)
+		-> not_null<SecretChatData*> = delete;
 
 	[[nodiscard]] PeerData *peerLoaded(PeerId id) const;
 	[[nodiscard]] PeerData *peerLoaded(UserId id) const = delete;
@@ -457,6 +484,7 @@ public:
 	[[nodiscard]] rpl::producer<not_null<const HistoryItem*>> itemRemoved() const;
 	[[nodiscard]] rpl::producer<not_null<const HistoryItem*>> itemRemoved(
 		FullMsgId itemId) const;
+	[[nodiscard]] bool itemNotificationDispatching() const;
 	[[nodiscard]] rpl::producer<> sessionDataAboutToBeCleared() const;
 	void notifyItemsAboutToBeDestroyed(
 		const std::vector<not_null<HistoryItem*>> &items);
@@ -738,11 +766,15 @@ public:
 		-> rpl::producer<SublistReadTillUpdate>;
 
 	[[nodiscard]] not_null<PhotoData*> photo(PhotoId id);
+	[[nodiscard]] not_null<PhotoData*> secretPhoto(PhotoId id);
+	[[nodiscard]] PhotoData *secretPhotoIfExists(PhotoId id) const;
+	void removeSecretPhoto(PhotoId id);
 	not_null<PhotoData*> processPhoto(const MTPPhoto &data);
 	not_null<PhotoData*> processPhoto(const MTPDphoto &data);
 	not_null<PhotoData*> processPhoto(
 		const MTPPhoto &data,
-		const PreparedPhotoThumbs &thumbs);
+		const PreparedPhotoThumbs &thumbs,
+		SecretChatId secretChatId = SecretChatId());
 	[[nodiscard]] not_null<PhotoData*> photo(
 		PhotoId id,
 		const uint64 &access,
@@ -756,7 +788,8 @@ public:
 		const ImageWithLocation &large,
 		const ImageWithLocation &videoSmall,
 		const ImageWithLocation &videoLarge,
-		crl::time videoStartTime);
+		crl::time videoStartTime,
+		SecretChatId secretChatId = SecretChatId());
 	void photoConvert(
 		not_null<PhotoData*> original,
 		const MTPPhoto &data);
@@ -765,15 +798,23 @@ public:
 		const ImageLocation &thumbnailLocation);
 
 	[[nodiscard]] not_null<DocumentData*> document(DocumentId id);
+	[[nodiscard]] not_null<DocumentData*> secretDocument(DocumentId id);
+	void removeSecretDocument(DocumentId id);
+	[[nodiscard]] DocumentData *secretDocumentIfExists(DocumentId id) const;
+	[[nodiscard]] bool secretMediaInUse(uint64 id) const;
+	[[nodiscard]] DocumentData *documentIfExists(DocumentId id) const;
 	not_null<DocumentData*> processDocument(
 		const MTPDocument &data,
-		const MTPVector<MTPDocument> *qualities = nullptr);
+		const MTPVector<MTPDocument> *qualities = nullptr,
+		SecretChatId secretChatId = SecretChatId());
 	not_null<DocumentData*> processDocument(
 		const MTPDdocument &data,
-		const MTPVector<MTPDocument> *qualities = nullptr);
+		const MTPVector<MTPDocument> *qualities = nullptr,
+		SecretChatId secretChatId = SecretChatId());
 	not_null<DocumentData*> processDocument(
 		const MTPdocument &data,
-		const ImageWithLocation &thumbnail);
+		const ImageWithLocation &thumbnail,
+		SecretChatId secretChatId = SecretChatId());
 	[[nodiscard]] not_null<DocumentData*> document(
 		DocumentId id,
 		const uint64 &access,
@@ -786,7 +827,8 @@ public:
 		const ImageWithLocation &videoThumbnail,
 		bool isPremiumSticker,
 		int32 dc,
-		int64 size);
+		int64 size,
+		SecretChatId secretChatId = SecretChatId());
 	void documentConvert(
 		not_null<DocumentData*> original,
 		const MTPDocument &data);
@@ -871,8 +913,9 @@ public:
 		TodoListId id,
 		not_null<TodoListData*> existing);
 
-	[[nodiscard]] not_null<CloudImage*> location(
-		const LocationPoint &point);
+	[[nodiscard]] std::shared_ptr<CloudImage> location(
+		const LocationPoint &point,
+		PeerId peer = {});
 
 	void registerPhotoItem(
 		not_null<const PhotoData*> photo,
@@ -971,6 +1014,13 @@ public:
 		Folder *folder = nullptr);
 	[[nodiscard]] not_null<const Dialogs::MainList*> chatsList(
 		Folder *folder = nullptr) const;
+	[[nodiscard]] bool contactRemovalPending(not_null<UserData*> user) const;
+	void setContactRemovalPending(
+		const std::vector<not_null<UserData*>> &users,
+		bool pending);
+	[[nodiscard]] auto contactRemovalChanges() const
+		-> rpl::producer<std::vector<not_null<UserData*>>>;
+
 	[[nodiscard]] not_null<Dialogs::IndexedList*> contactsList();
 	[[nodiscard]] not_null<Dialogs::IndexedList*> contactsNoChatsList();
 
@@ -1251,6 +1301,8 @@ private:
 	Storage::DatabasePointer _cache;
 	Storage::DatabasePointer _bigFileCache;
 	Storage::DatabasePointer _emojiCache;
+	Storage::MediaCache _mediaCache;
+	std::shared_ptr<SecretChatCaches> _secretChatCaches;
 
 	TimeId _exportAvailableAt = 0;
 	base::weak_qptr<Ui::BoxContent> _exportSuggestion;
@@ -1283,6 +1335,7 @@ private:
 	rpl::event_stream<not_null<HistoryItem*>> _itemDataChanges;
 	rpl::event_stream<ReactionsRemoved> _reactionsRemoved;
 	rpl::event_stream<not_null<const HistoryItem*>> _itemRemoved;
+	bool _itemNotificationDispatching = false;
 	rpl::event_stream<> _sessionDataAboutToBeCleared;
 	rpl::event_stream<std::vector<not_null<HistoryItem*>>> _itemsAboutToBeDestroyed;
 	rpl::event_stream<ViewRemoval> _viewAboutToBeRemoved;
@@ -1305,6 +1358,9 @@ private:
 	rpl::event_stream<SentFromScheduled> _sentFromScheduled;
 
 	Dialogs::MainList _chatsList;
+	base::flat_set<not_null<UserData*>> _pendingContactRemovals;
+	rpl::event_stream<
+		std::vector<not_null<UserData*>>> _contactRemovalChanges;
 	Dialogs::IndexedList _contactsList;
 	Dialogs::IndexedList _contactsNoChatsList;
 	bool _dialogsUnreadOnTop = false;
@@ -1334,6 +1390,7 @@ private:
 	std::unordered_map<
 		PhotoId,
 		std::unique_ptr<PhotoData>> _photos;
+	decltype(_photos) _secretPhotos;
 	std::unordered_map<
 		not_null<const PhotoData*>,
 		base::flat_map<not_null<HistoryItem*>, int>> _photoItems;
@@ -1342,6 +1399,7 @@ private:
 	std::unordered_map<
 		DocumentId,
 		std::unique_ptr<DocumentData>> _documents;
+	decltype(_documents) _secretDocuments;
 	std::unordered_map<
 		not_null<const DocumentData*>,
 		base::flat_set<not_null<HistoryItem*>>> _documentItems;
@@ -1356,7 +1414,7 @@ private:
 		base::flat_set<not_null<ViewElement*>>> _webpageViews;
 	std::unordered_map<
 		LocationPoint,
-		std::unique_ptr<CloudImage>> _locations;
+		std::shared_ptr<CloudImage>> _locations;
 	std::unordered_map<
 		PollId,
 		std::unique_ptr<PollData>> _polls;

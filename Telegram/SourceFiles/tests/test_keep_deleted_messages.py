@@ -92,7 +92,7 @@ def test_kept_deleted_messages_show_bottom_info_marker():
     history_source = HISTORY_ITEM_CPP.read_text(encoding="utf-8")
     lang = LANG.read_text(encoding="utf-8")
 
-    assert "DeletedBySender = 0x2000," in bottom_info_h
+    assert "DeletedBySender = 0x10000," in bottom_info_h
     assert '\"lng_deleted_by_sender\" = \"deleted\";' in lang
     assert "Data::Flag::DeletedBySender" in bottom_info_cpp
     assert "tr::lng_deleted_by_sender(tr::now)" in bottom_info_cpp

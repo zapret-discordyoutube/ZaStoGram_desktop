@@ -66,6 +66,9 @@ namespace Media::Stories {
 	};
 	const auto state = std::make_shared<State>();
 	auto filterCallback = [=](not_null<Data::Thread*> thread) {
+		if (thread->peer()->isSecretChat()) {
+			return false;
+		}
 		if (const auto user = thread->peer()->asUser()) {
 			if (user->canSendIgnoreMoneyRestrictions()) {
 				return true;
@@ -81,7 +84,15 @@ namespace Media::Stories {
 		? Fn<void()>(std::move(copyCallback))
 		: Fn<void()>();
 	auto countMessagesCallback = [=](const TextWithTags &comment) {
-		return (shareJustLink || comment.text.isEmpty()) ? 1 : 2;
+		if (!shareJustLink) {
+			return 1 + CountSharedTextParts(session, comment);
+		}
+		const auto story = resolve();
+		return story
+			? CountSharedTextParts(
+				session,
+				ShareLinkText(session->api().directStoryLink(story), comment))
+			: 0;
 	};
 	auto submitCallback = [=](
 			std::vector<not_null<Data::Thread*>> &&result,
@@ -96,6 +107,12 @@ namespace Media::Stories {
 		if (!story) {
 			return;
 		}
+		if (ranges::any_of(result, [](const auto thread) {
+				return thread->peer()->isSecretChat();
+			})) {
+			show->showToast(tr::lng_secret_forward_unavailable(tr::now));
+			return;
+		}
 		const auto peer = story->peer();
 		const auto error = GetErrorForSending(
 			result,
@@ -106,22 +123,14 @@ namespace Media::Stories {
 		} else if (!checkPaid()) {
 			return;
 		} else if (shareJustLink) {
-			const auto url = session->api().exportDirectStoryLink(story);
-			if (!comment.text.isEmpty()) {
-				comment.text = url + "\n" + comment.text;
-				const auto add = url.size() + 1;
-				for (auto &tag : comment.tags) {
-					tag.offset += add;
-				}
-			} else {
-				comment.text = url;
-			}
+			const auto text = ShareLinkText(
+				session->api().exportDirectStoryLink(story),
+				std::move(comment));
 			auto &api = show->session().api();
 			for (const auto &thread : result) {
 				auto message = Api::MessageToSend(
-					Api::SendAction(thread, options));
-				message.textWithTags = comment;
-				message.action.clearDraft = false;
+					Api::SendAction::FromOutsideChat(thread, options));
+				message.textWithTags = text;
 				api.sendMessage(std::move(message));
 			}
 			show->showToast(tr::lng_share_done(tr::now));
@@ -132,11 +141,12 @@ namespace Media::Stories {
 		const auto api = &story->session().api();
 		auto &histories = story->owner().histories();
 		for (const auto &thread : result) {
-			const auto action = Api::SendAction(thread, options);
+			const auto action = Api::SendAction::FromOutsideChat(
+				thread,
+				options);
 			if (!comment.text.isEmpty()) {
 				auto message = Api::MessageToSend(action);
 				message.textWithTags = comment;
-				message.action.clearDraft = false;
 				api->sendMessage(std::move(message));
 			}
 			const auto session = &thread->session();
@@ -195,6 +205,7 @@ namespace Media::Stories {
 					Data::Histories::ReplyToPlaceholder(),
 					MTP_inputMediaStory(peer->input(), MTP_int(id.story)),
 					MTPstring(),
+					MTPVector<MTPTranscriptionTimestamp>(), // transcription_timestamps
 					MTP_long(randomId),
 					MTPReplyMarkup(),
 					MTPVector<MTPMessageEntity>(),
@@ -224,6 +235,13 @@ namespace Media::Stories {
 	return Box<ShareBox>(ShareBox::Descriptor{
 		.session = session,
 		.copyCallback = std::move(copyLinkCallback),
+		.qrLink = [=] {
+			const auto story = resolve();
+			return (story && story->hasDirectLink())
+				? session->api().exportDirectStoryLink(story)
+				: QString();
+		},
+		.qrPeer = story->peer(),
 		.countMessagesCallback = std::move(countMessagesCallback),
 		.submitCallback = std::move(submitCallback),
 		.filterCallback = std::move(filterCallback),
@@ -292,6 +310,17 @@ object_ptr<Ui::BoxContent> PrepareShareAtTimeBox(
 	return Box<ShareBox>(ShareBox::Descriptor{
 		.session = session,
 		.copyCallback = std::move(copyLinkCallback),
+		.qrLink = [=] {
+			const auto item = owner->message(id);
+			return (item && item->hasDirectLink())
+				? session->api().exportDirectMessageLink(
+					item,
+					false,
+					false,
+					videoTimestamp)
+				: QString();
+		},
+		.qrPeer = history->peer,
 		.countMessagesCallback = ShareBox::DefaultForwardCountMessages(
 			history,
 			{ id }),

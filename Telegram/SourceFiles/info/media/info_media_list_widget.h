@@ -262,6 +262,7 @@ private:
 	void invalidateGlobalMediaSliceView();
 	void markStoryMsgsSelected();
 	void trackSession(not_null<Main::Session*> session);
+	void sessionEnded();
 
 	[[nodiscard]] SelectedItems collectSelectedItems() const;
 	[[nodiscard]] MessageIdsList collectSelectedIds() const;
@@ -275,6 +276,7 @@ private:
 		const SelectedMap::const_iterator &i);
 	[[nodiscard]] bool hasSelectedText() const;
 	[[nodiscard]] bool hasSelectedItems() const;
+	[[nodiscard]] bool hasCopyRestrictionForSelected() const;
 	void clearSelected();
 	void forwardSelected();
 	void forwardItem(GlobalMsgId globalId);
@@ -356,6 +358,11 @@ private:
 		ContextMenuSource source);
 
 	void updateDragSelection();
+	void selectFromAnchor(
+		const MouseState &from,
+		const MouseState &till,
+		bool reversed,
+		int available);
 	void clearDragSelection();
 
 	void updateDateBadgeFor(int top);

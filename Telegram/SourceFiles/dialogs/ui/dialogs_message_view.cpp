@@ -8,6 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/ui/dialogs_message_view.h"
 
 #include "core/ui_integration.h"
+#include "data/data_secret_chat.h"
+#include "data/data_user.h"
 #include "dialogs/ui/dialogs_layout.h"
 #include "dialogs/ui/dialogs_topics_view.h"
 #include "dialogs/dialogs_three_state_icon.h"
@@ -51,6 +53,26 @@ struct TextWithTagOffset {
 
 [[nodiscard]] bool QuoteTargetLoaded(not_null<const HistoryItem*> item) {
 	return LookupReplyTo(item->history(), item->replyToFullId()) != nullptr;
+}
+
+[[nodiscard]] TextWithEntities LeadingVoiceIcon(
+		const TextWithEntities &text,
+		int from,
+		int till) {
+	while (from < till && text.text[from].isSpace()) {
+		++from;
+	}
+	auto icon = Ui::Text::IconEmoji(&st::dialogsMiniVoiceIcon);
+	const auto &data = icon.entities.front().data();
+	for (const auto &entity : text.entities) {
+		if (entity.offset() == from
+			&& entity.offset() + entity.length() <= till
+			&& entity.type() == EntityType::CustomEmoji
+			&& entity.data() == data) {
+			return icon;
+		}
+	}
+	return {};
 }
 
 } // namespace
@@ -162,11 +184,54 @@ bool MessageView::prepared(
 }
 
 void MessageView::prepare(
+		not_null<const SecretChatData*> secretChat,
+		Fn<void()> customEmojiRepaint) {
+	const auto state = secretChat->state();
+	const auto version = secretChat->user()->nameVersion();
+	if (_secretChatStateCached == int(state)
+		&& _secretChatNameVersionCached == version) {
+		return;
+	}
+	_secretChatStateCached = int(state);
+	_secretChatNameVersionCached = version;
+	_textCachedFor = nullptr;
+	_topics = nullptr;
+	_senderCache = { st::dialogsTextWidthMin };
+	_imagesCache.clear();
+	_leftIcon = nullptr;
+	_hasPlainLinkAtBegin = false;
+	const auto text = [&] {
+		switch (state) {
+		case SecretChatState::Pending:
+			return tr::lng_secret_chat_waiting(
+				tr::now,
+				lt_user,
+				secretChat->user()->shortName());
+		case SecretChatState::Ready:
+			return secretChat->out()
+				? tr::lng_secret_chat_joined(
+					tr::now,
+					lt_user,
+					secretChat->user()->shortName())
+				: tr::lng_secret_chat_created(tr::now);
+		case SecretChatState::Closed:
+			return tr::lng_secret_chat_closed(tr::now);
+		}
+		Unexpected("State in MessageView::prepare.");
+	}();
+	_textCache.setMarkedText(
+		st::dialogsTextStyle,
+		Text::Colorized(text),
+		DialogTextOptions());
+}
+
+void MessageView::prepare(
 		not_null<const HistoryItem*> item,
 		Data::Forum *forum,
 		Data::SavedMessages *monoforum,
 		Fn<void()> customEmojiRepaint,
 		ToPreviewOptions options) {
+	_secretChatStateCached = _secretChatNameVersionCached = -1;
 	if (!forum && !monoforum) {
 		_topics = nullptr;
 	} else if (!_topics
@@ -209,7 +274,9 @@ void MessageView::prepare(
 	const auto senderTill = (preview.arrowInTextPosition > 0)
 		? preview.arrowInTextPosition
 		: preview.imagesInTextPosition;
-	if ((hasImages || _leftIcon) && senderTill > 0) {
+	const auto senderSplit = (hasImages || _leftIcon) && (senderTill > 0);
+	const auto bodyFrom = senderSplit ? 0 : std::max(senderTill, 0);
+	if (senderSplit) {
 		auto sender = Text::Mid(preview.text, 0, senderTill);
 		TextUtilities::Trim(sender);
 		_senderCache.setMarkedText(
@@ -320,9 +387,11 @@ void MessageView::prepare(
 				? 0
 				: minFrom - kLeftShift;
 
-			textToCache = (TextWithEntities{
-				minFrom > 0 ? kQEllipsis : QString()
-			}).append(Text::Mid(std::move(textToCache), minFrom));
+			if (minFrom > 0) {
+				textToCache = LeadingVoiceIcon(textToCache, bodyFrom, minFrom)
+					.append(kQEllipsis)
+					.append(Text::Mid(textToCache, minFrom));
+			}
 		}
 	}
 	_hasPlainLinkAtBegin = !textToCache.entities.empty()

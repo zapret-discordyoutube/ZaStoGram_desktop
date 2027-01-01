@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/flags.h"
+#include "boxes/video_editor_hint.h"
 #include "data/data_msg_id.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/chat/attach/attach_send_files_way.h"
@@ -252,6 +253,7 @@ private:
 		Ui::SendFilesWay way,
 		bool silent = false) const;
 	void addMenuButton();
+	void editSecretTtl();
 	void applyBlockChanges();
 	void toggleSpoilers(bool enabled);
 	void setSendLargePhotos(bool enabled);
@@ -300,6 +302,7 @@ private:
 
 	void openDialogToAddFileToAlbum();
 	void refreshAllAfterChanges(int fromItem, Fn<void()> perform = nullptr);
+	void removeFileWithUndo(int index);
 	void unpackArchive(int index);
 	[[nodiscard]] std::vector<int> archivableIndices(bool selectedOnly) const;
 	[[nodiscard]] bool hasSelection() const;
@@ -356,6 +359,7 @@ private:
 	SendFilesStash _stashCallback;
 	rpl::variable<uint64> _price = 0;
 	uint64 _priceOnHide = 0;
+	TimeId _secretTtl = 0;
 	std::unique_ptr<Ui::RpWidget> _priceTag;
 	QImage _priceTagBg;
 	bool _confirmed = false;
@@ -377,6 +381,7 @@ private:
 	object_ptr<Ui::Checkbox> _groupFiles = { nullptr };
 	object_ptr<Ui::Checkbox> _sendImagesAsPhotos = { nullptr };
 	object_ptr<Ui::Checkbox> _wayRemember = { nullptr };
+	VideoEditorHint _videoEditorHint;
 	object_ptr<Ui::FlatLabel> _hintLabel = { nullptr };
 	rpl::variable<Ui::SendFilesWay> _sendWay = Ui::SendFilesWay();
 
